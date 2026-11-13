@@ -64,6 +64,32 @@ and is the same bilingual CSV used by the
 [DFG-Fachsystematik-Ontology](https://github.com/tibonto/DFG-Fachsystematik-Ontology)
 project.
 
+### Reusing the selector in custom forms
+
+The grouped DFG dropdown is a self-contained, reusable form field. Any
+custom form in your ColdFront deployment — allocation forms, user profile
+forms, your own views — can use it by importing
+`DfgFieldOfScienceChoiceField`:
+
+```python
+from coldfront_plugin_dfg_fachsystematik.forms import DfgFieldOfScienceChoiceField
+
+class MyAllocationForm(forms.Form):
+    field_of_science = DfgFieldOfScienceChoiceField(required=False)
+```
+
+The field builds its own queryset, optgroups and select2 attributes; all
+standard `ModelChoiceField` kwargs (`required`, `label`, `help_text`, …)
+work as usual. The saved value is a plain `FieldOfScience` primary key, so
+anything expecting ColdFront's native field-of-science foreign key works
+with it directly. Two things to keep in mind:
+
+- The field is **single-choice**; a multi-select variant is not provided.
+- If you wire the field into forms yourself and don't want the plugin to
+  touch ColdFront's project forms at all, set
+  `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM=False` (see
+  [Settings](#settings)) and use the plugin purely as a data source.
+
 ## Installation
 
 The plugin requires a working ColdFront deployment (tested against
