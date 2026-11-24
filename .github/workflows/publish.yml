@@ -1,0 +1,62 @@
+name: Publish
+
+# Uploads to PyPI when a version tag is pushed, e.g. `git push origin v0.1.1`.
+# Authentication uses PyPI trusted publishing (OIDC), so no API token is stored
+# in the repo: the publisher configured on PyPI must name this workflow file
+# (publish.yml) and the "pypi" environment below.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Never cancel a release mid-upload.
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and check distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Check distribution metadata
+        run: uvx twine check dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    # Must match the environment named in the PyPI trusted publisher config.
+    environment: pypi
+    permissions:
+      id-token: write # OIDC token for trusted publishing
+    steps:
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish
+        # --check-url makes re-runs skip files already uploaded, so a partially
+        # failed release can be retried without a duplicate-upload error.
+        run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/

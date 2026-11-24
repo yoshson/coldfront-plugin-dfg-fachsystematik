@@ -93,10 +93,17 @@ with it directly. Two things to keep in mind:
 ## Installation
 
 The plugin requires a working ColdFront deployment (tested against
-ColdFront 1.1.x). It is not published on PyPI (yet); install it directly
-from the
+ColdFront 1.1.x). Install it inside your ColdFront environment:
+
+```console
+$ uv pip install coldfront-plugin-dfg-fachsystematik
+```
+
+ColdFront itself is not a declared dependency, because your deployment
+already provides it. If you want to track unreleased changes, install from
+the
 [GitHub repository](https://github.com/yoshson/coldfront-plugin-dfg-fachsystematik)
-inside your ColdFront environment:
+instead:
 
 ```console
 $ uv pip install git+https://github.com/yoshson/coldfront-plugin-dfg-fachsystematik.git

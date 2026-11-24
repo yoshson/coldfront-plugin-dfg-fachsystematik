@@ -9,9 +9,35 @@ authors = [
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+# No "License ::" classifier: the SPDX license expression above already
+# declares it, and PEP 639 deprecates mixing the two.
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Django",
+    "Framework :: Django :: 5.2",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+keywords = [
+    "coldfront",
+    "dfg",
+    "fachsystematik",
+    "research data management",
+    "django",
+]
 dependencies = [
     "django>=5.2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/yoshson/coldfront-plugin-dfg-fachsystematik"
+Repository = "https://github.com/yoshson/coldfront-plugin-dfg-fachsystematik"
+Issues = "https://github.com/yoshson/coldfront-plugin-dfg-fachsystematik/issues"
+Changelog = "https://github.com/yoshson/coldfront-plugin-dfg-fachsystematik/releases"
 
 [dependency-groups]
 dev = [
