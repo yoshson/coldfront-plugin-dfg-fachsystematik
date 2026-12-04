@@ -113,6 +113,9 @@
     } catch (error) {
       return; // malformed payload: keep the server-rendered fallback
     }
+    if (!tree || !tree.areas || !tree.subjects) {
+      return; // well-formed, but not a hierarchy: same fallback
+    }
 
     // Snapshot what the server rendered, so narrowing never needs a round trip.
     // The discipline list is complete on the server and is never rebuilt: it is

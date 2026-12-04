@@ -206,6 +206,18 @@ describe("dfg cascade script", () => {
     assert.deepEqual(groups(page.subject), reviewBoards);
   });
 
+  test("keeps the server-rendered markup when the payload is not a hierarchy", async () => {
+    const page = await renderCascade({ tree: {} });
+
+    // Well-formed JSON with the wrong shape used to crash the script mid-way
+    // and leave the boxes without select2; the guard keeps the fallback.
+    assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
+    assert.deepEqual(groups(page.subject), reviewBoards);
+    assert.ok(!page.$(page.discipline).data("select2"));
+    assert.ok(!page.$(page.area).data("select2"));
+    assert.deepEqual(takePageErrors(), []);
+  });
+
   test("keeps the server-rendered markup when the hierarchy is missing", async () => {
     const page = await renderCascade({ tree: null });
 
