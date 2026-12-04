@@ -320,6 +320,29 @@ $ uv run ruff format --check
 
 The parser is free of Django imports and covered by unit tests.
 
+### JavaScript tests
+
+`dfg_cascade.js` is covered by `tests/js`, which runs the script in a jsdom
+page shaped like the rendered form — including **select2 on top of the
+selects**, as ColdFront's bundle initialises it:
+
+```console
+$ npm ci
+$ npm test
+```
+
+select2 emits `change` with jQuery's `trigger()`, which reaches jQuery
+handlers but never `addEventListener` listeners; binding the cascade natively
+therefore left the second and third steps hidden forever. The tests drive
+that same path, so they fail if the steps stop advancing when a value is
+chosen. They also cover restoring an existing project's three steps, the
+`is-invalid` fallback after a rejected save, and the no-jQuery / malformed
+hierarchy fallbacks.
+
+jQuery and select2 are evaluated inside the jsdom window (not imported into
+Node), pinned to the versions ColdFront bundles in its `static/package.json`.
+No Python environment is involved; Node 20 or newer is required.
+
 ### Integration tests
 
 The Django integration is exercised against a **basic ColdFront test

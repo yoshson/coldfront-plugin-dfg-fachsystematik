@@ -4,5 +4,6 @@ __pycache__/
 dist/
 .pytest_cache/
 *.egg-info/
+node_modules/
 # Scratch database from the manual manage.py example in the README.
 coldfront.db

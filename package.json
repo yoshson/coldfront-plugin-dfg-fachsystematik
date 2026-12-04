@@ -1,0 +1,18 @@
+{
+  "name": "coldfront-plugin-dfg-fachsystematik",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser-side regression tests for the cascade script (not published).",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/js/"
+  },
+  "devDependencies": {
+    "jquery": "^3.7.1",
+    "jsdom": "^26.1.0",
+    "select2": "^4.1.0-rc.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
