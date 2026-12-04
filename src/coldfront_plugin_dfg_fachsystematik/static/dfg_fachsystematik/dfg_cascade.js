@@ -202,79 +202,101 @@
       subject.value = hasOption(subject, selected) ? selected : "";
     }
 
-    // A finer selection answers for the boxes above it, so the three boxes
-    // cannot contradict each other.
-    function backfill(source) {
-      if (source === "subject" || source === "restore") {
-        var areaNumber = areaOf(tree, subject.value);
-        if (areaNumber) {
-          area.value = areaNumber;
-        }
-      }
-      if (source !== "discipline" && area.value) {
-        var disciplineNumber = disciplineOfArea(tree, area.value);
-        if (disciplineNumber) {
-          discipline.value = disciplineNumber;
-        }
+    // A finer selection answers for the boxes above it, because the hierarchy
+    // is a tree: a subject implies its area, an area implies its discipline.
+    // The box the user just changed is authoritative and is never back-filled.
+    function backfillAreaFromSubject() {
+      var areaNumber = areaOf(tree, subject.value);
+      if (areaNumber) {
+        area.value = areaNumber;
       }
     }
 
-    // The values the narrowed lists were last built from. select2 sets the
-    // value before it triggers "change", so the handlers cannot compare against
-    // the state they were entered with — they compare against this.
-    var state = {discipline: discipline.value, area: area.value};
+    function backfillDisciplineFromArea() {
+      var disciplineNumber = disciplineOfArea(tree, area.value);
+      if (disciplineNumber) {
+        discipline.value = disciplineNumber;
+      }
+    }
 
-    // `source` is the box the user changed ("discipline", "area", "subject") or
-    // "restore" for the value the server rendered.
-    function apply(source) {
-      backfill(source);
+    // What each box showed when the option lists were last built — the values
+    // select2 has already rendered. select2 sets a box's value before it
+    // triggers "change", so the handlers cannot compare against the DOM state
+    // they were entered with: they compare against this.
+    var rendered;
 
-      // A different discipline changes which areas exist, a different area
-      // changes which subjects exist; anything else leaves the lists alone.
-      var areasChanged = discipline.value !== state.discipline || source === "restore";
+    // Bring the option lists in line with the current values, rebuilding only
+    // what actually changed. ``source`` is the box the user just changed.
+    function refresh(source) {
+      var areasChanged = discipline.value !== rendered.discipline;
       if (areasChanged) {
         rebuildAreas(); // may clear an area the discipline no longer offers
       }
-      var subjectsChanged = areasChanged || area.value !== state.area;
-      if (subjectsChanged) {
+      if (areasChanged || area.value !== rendered.area) {
         rebuildSubjects();
       }
 
-      state.discipline = discipline.value;
-      state.area = area.value;
+      // Values the script set itself — back-fills, list rebuilds dropping a
+      // no-longer-offered value — must be pushed into select2's rendering.
+      // The box the user changed has already rendered its own new value, and
+      // an unchanged box has nothing to re-render.
+      if (discipline !== source && discipline.value !== rendered.discipline) {
+        resync(discipline);
+      }
+      if (area !== source && area.value !== rendered.area) {
+        resync(area);
+      }
+      if (subject !== source && subject.value !== rendered.subject) {
+        resync(subject);
+      }
 
-      resync(discipline);
-      resync(area);
-      resync(subject);
+      rendered = {
+        discipline: discipline.value,
+        area: area.value,
+        subject: subject.value
+      };
     }
+
+    // Restore the state of an existing project: its subject implies an area,
+    // which implies a discipline, and the lists narrow around that — before
+    // select2 initialises, so select2 starts from the consistent state and
+    // nothing needs re-rendering. A rejected subject needs no case of its
+    // own: it is not among the choices, so the re-render shows nothing
+    // selected, the restore leaves every box unfiltered, and the error
+    // message stays visible with any subject pickable.
+    backfillAreaFromSubject();
+    backfillDisciplineFromArea();
+    rebuildAreas();
+    rebuildSubjects();
+
+    initSelect2(discipline, {minimumResultsForSearch: Infinity});
+    initSelect2(area, {minimumResultsForSearch: Infinity});
+    initSelect2(subject, {});
+
+    rendered = {
+      discipline: discipline.value,
+      area: area.value,
+      subject: subject.value
+    };
 
     // Bound with jQuery, not addEventListener: select2 emits the change with
     // jQuery's trigger(), which runs jQuery handlers and the inline on* DOM
     // property but never addEventListener listeners. A native listener would
     // therefore never fire once select2 sits on top of the select.
     $(discipline).on("change", function () {
-      apply("discipline");
+      refresh(discipline);
     });
 
     $(area).on("change", function () {
-      apply("area");
+      backfillDisciplineFromArea();
+      refresh(area);
     });
 
     $(subject).on("change", function () {
-      apply("subject");
+      backfillAreaFromSubject();
+      backfillDisciplineFromArea();
+      refresh(subject);
     });
-
-    initSelect2(discipline, {minimumResultsForSearch: Infinity});
-    initSelect2(area, {minimumResultsForSearch: Infinity});
-    initSelect2(subject, {});
-
-    // Restore the state of an existing project: its subject implies an area,
-    // which implies a discipline, and the lists narrow around that. A
-    // rejected subject needs no case of its own: it is not among the
-    // choices, so the re-render shows nothing selected and the restore
-    // leaves every box unfiltered — exactly what the error message needs,
-    // since any subject stays pickable.
-    apply("restore");
   }
 
   whenReady(function () {
