@@ -276,6 +276,22 @@ def cascade_enabled():
     return bool(getattr(settings, "DFG_FACHSYSTEMATIK_CASCADE", True))
 
 
+def _replacement_kwargs(field):
+    """Carry a form's own decisions about its field over to the DFG one.
+
+    ``required`` and ``disabled`` are declared by whoever wrote the form (or
+    derived from the model field) and must survive the swap. Label and help
+    text are only kept when the field was already a
+    ``DfgFieldOfScienceChoiceField``; for model-generated fields the plugin's
+    own bilingual wording is the point.
+    """
+    kwargs = {"required": field.required, "disabled": field.disabled}
+    if isinstance(field, DfgFieldOfScienceChoiceField):
+        kwargs["label"] = field.label
+        kwargs["help_text"] = field.help_text
+    return kwargs
+
+
 def apply_dfg_field_of_science(form):
     """Use the DFG subject selector in ``form``, with the cascade if enabled.
 
@@ -289,13 +305,18 @@ def apply_dfg_field_of_science(form):
     if "field_of_science" not in form.fields:
         return
 
+    existing = form.fields["field_of_science"]
+
     if not cascade_enabled():
-        form.fields["field_of_science"] = DfgFieldOfScienceChoiceField()
+        form.fields["field_of_science"] = DfgFieldOfScienceChoiceField(
+            **_replacement_kwargs(existing),
+        )
         return
 
     tree = dfg_cascade_tree()
     form.fields["field_of_science"] = DfgFieldOfScienceChoiceField(
         widget=DfgSubjectSelectWidget(tree=tree),
+        **_replacement_kwargs(existing),
     )
 
     # model_to_dict stores the foreign key's primary key, but a caller may

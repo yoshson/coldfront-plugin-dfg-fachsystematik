@@ -9,13 +9,16 @@ mixin adds. The end-to-end behaviour through ColdFront's views is covered by
 import json
 
 import pytest
+from coldfront.core.field_of_science.models import FieldOfScience
 from coldfront.core.project.forms import ProjectCreationForm
 from django import forms
 
 from coldfront_plugin_dfg_fachsystematik.forms import (
     CASCADE_FIELD_ORDER,
     DFG_CASCADE_TREE_ID,
+    DfgCascadeFormMixin,
     DfgCascadeStepField,
+    DfgFieldOfScienceChoiceField,
     ProjectCreationFormWithDfgFieldOfScience,
     apply_dfg_field_of_science,
     dfg_cascade_tree,
@@ -168,3 +171,49 @@ class TestFormWiring:
         assert (
             form.fields["field_of_science"].queryset.model.__name__ == "FieldOfScience"
         )
+        # The model field requires a subject; the swap must not relax that.
+        assert form.fields["field_of_science"].required is True
+
+
+class TestCustomFormIntegration:
+    """The documented reuse path: mix the cascade into one's own form."""
+
+    def test_plain_form_gets_the_three_steps(self):
+        class PlainForm(DfgCascadeFormMixin, forms.Form):
+            # A lazy queryset, so importing the form needs no database.
+            field_of_science = forms.ModelChoiceField(
+                queryset=FieldOfScience.objects.none(), required=False
+            )
+            quantity = forms.IntegerField()
+
+        form = PlainForm()
+
+        assert list(form.fields) == [
+            "dfg_discipline",
+            "dfg_area",
+            "field_of_science",
+            "quantity",
+        ]
+        html = str(form)
+        assert "dfg-fachsystematik-tree" in html
+        assert "dfg_fachsystematik/dfg_cascade.js" in html
+        assert '<optgroup label="111 Ancient Cultures' in html
+
+    def test_keeps_the_forms_own_required_flag(self):
+        """A custom form's ``required=False`` survives the field swap."""
+
+        class OptionalForm(DfgCascadeFormMixin, forms.Form):
+            field_of_science = forms.ModelChoiceField(
+                queryset=FieldOfScience.objects.none(), required=False
+            )
+
+        assert OptionalForm().fields["field_of_science"].required is False
+        assert OptionalForm(data={}).is_valid()
+
+    def test_keeps_a_declared_label(self):
+        class LabelledForm(DfgCascadeFormMixin, forms.Form):
+            field_of_science = DfgFieldOfScienceChoiceField(
+                required=False, label="Subject (DFG)"
+            )
+
+        assert LabelledForm().fields["field_of_science"].label == "Subject (DFG)"

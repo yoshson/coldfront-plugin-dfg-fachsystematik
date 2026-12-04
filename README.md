@@ -91,25 +91,9 @@ project.
 
 ### Reusing the selector in custom forms
 
-The grouped DFG dropdown is a self-contained, reusable form field. Any
-custom form in your ColdFront deployment — allocation forms, user profile
-forms, your own views — can use it by importing
-`DfgFieldOfScienceChoiceField`:
-
-```python
-from coldfront_plugin_dfg_fachsystematik.forms import DfgFieldOfScienceChoiceField
-
-class MyAllocationForm(forms.Form):
-    field_of_science = DfgFieldOfScienceChoiceField(required=False)
-```
-
-The field builds its own queryset, optgroups and select2 attributes; all
-standard `ModelChoiceField` kwargs (`required`, `label`, `help_text`, …)
-work as usual. The saved value is a plain `FieldOfScience` primary key, so
-anything expecting ColdFront's native field-of-science foreign key works
-with it directly. To get the three steps in your own form, mix in
-`DfgCascadeFormMixin` (or call `apply_dfg_field_of_science(form)` from a
-form's `__init__`) instead of declaring the field yourself:
+Any custom form in your ColdFront deployment — allocation forms, user profile
+forms, your own views — can offer the DFG subject selection. Add
+`DfgCascadeFormMixin` to a form that already has a `field_of_science` field:
 
 ```python
 from coldfront_plugin_dfg_fachsystematik.forms import DfgCascadeFormMixin
@@ -120,16 +104,52 @@ class MyAllocationForm(DfgCascadeFormMixin, forms.ModelForm):
         fields = ["field_of_science", "quantity"]
 ```
 
-Three things to keep in mind:
+A plain `forms.Form` works the same way; declare the field so the mixin has
+something to replace (the queryset you pass is replaced with the DFG
+subjects, and an empty one keeps module import free of database access):
+
+```python
+from coldfront.core.field_of_science.models import FieldOfScience
+from coldfront_plugin_dfg_fachsystematik.forms import DfgCascadeFormMixin
+
+class MyProfileForm(DfgCascadeFormMixin, forms.Form):
+    field_of_science = forms.ModelChoiceField(
+        queryset=FieldOfScience.objects.none(), required=False
+    )
+```
+
+The mixin swaps `field_of_science` for `DfgFieldOfScienceChoiceField`
+(grouped by review board, bilingual labels, select2) and inserts the two
+steps as `dfg_discipline` and `dfg_area` right in front of it. Your own
+`required`/`disabled` (and, if you declared a `DfgFieldOfScienceChoiceField`,
+its `label`/`help_text`) are kept; the `label`, `help_text`, ordering and the
+embedded hierarchy JSON come from the plugin. The form must be rendered by
+crispy (or any renderer that outputs `div_id_<field>` wrappers) and the form
+must contain all three fields for the script to take over — otherwise the
+plain full dropdown is shown, which is also what happens without JavaScript.
+
+The field alone, without the steps, is still available:
+
+```python
+from coldfront_plugin_dfg_fachsystematik.forms import DfgFieldOfScienceChoiceField
+
+class MyAllocationForm(forms.Form):
+    field_of_science = DfgFieldOfScienceChoiceField(required=False)
+```
+
+That one builds its own queryset, optgroups and select2 attributes and is
+searchable through ColdFront's global select2 initialization. Declared at
+class level it does query the database on import, so in forms loaded early
+(e.g. by app config code) prefer the mixin variant above.
+
+Either way the saved value is a plain `FieldOfScience` primary key, so
+anything expecting ColdFront's native field-of-science foreign key works with
+it directly. Two more things to keep in mind:
 
 - The field is **single-choice**; a multi-select variant is not provided.
-- The two steps are only added when the form already has a
-  `field_of_science` field, and only while
-  `DFG_FACHSYSTEMATIK_CASCADE` is enabled.
-- If you wire the field into forms yourself and don't want the plugin to
-  touch ColdFront's project forms at all, set
-  `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM=False` (see
-  [Settings](#settings)) and use the plugin purely as a data source.
+- If you wire things yourself and don't want the plugin to touch ColdFront's
+  project forms at all, set `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM=False`
+  (see [Settings](#settings)) and use the plugin purely as a data source.
 
 ## Installation
 
