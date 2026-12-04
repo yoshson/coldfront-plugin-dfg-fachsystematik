@@ -2,7 +2,7 @@
 
 These tests drive ColdFront's real project create/update views with the
 Django test client, so they cover the whole patched stack: view → form →
-grouped select2 widget → validation → save on the core
+three-step selection → grouped select2 widget → validation → save on the core
 ``Project.field_of_science`` foreign key.
 """
 
@@ -12,6 +12,12 @@ from coldfront.core.project.models import Project, ProjectStatusChoice
 from django.urls import reverse
 
 pytestmark = pytest.mark.django_db
+
+
+def select_html(html, field_name):
+    """The markup of one <select>, to assert on its options in isolation."""
+    start = html.index(f'name="{field_name}"')
+    return html[start : html.index("</select>", start)]
 
 
 @pytest.fixture
@@ -89,6 +95,58 @@ class TestProjectCreateForm:
         assert response.status_code == 200  # the form is re-rendered
         assert not Project.objects.filter(title="Must not be created").exists()
 
+    def test_offers_the_three_step_selection(self, pi_client):
+        response = pi_client.get(reverse("project-create"))
+        html = response.content.decode()
+
+        # Step 1 and 2 come before the subject select ...
+        assert (
+            html.index('name="dfg_discipline"')
+            < html.index('name="dfg_area"')
+            < html.index('name="field_of_science"')
+        )
+        # ... are marked as steps for dfg_cascade.js ...
+        assert 'data-dfg-step="discipline"' in html
+        assert 'data-dfg-step="area"' in html
+        # ... offer every level's options (the script narrows them) ...
+        discipline_select = select_html(html, "dfg_discipline")
+        assert "4 Engineering Sciences · Ingenieurwissenschaften" in discipline_select
+        assert len(discipline_select.split("<option")) == 6  # 4 + empty + <select
+        area_select = select_html(html, "dfg_area")
+        assert "21 Biology · Biologie" in area_select
+        # ... and hand the hierarchy to the script as embedded JSON.
+        assert 'id="dfg-fachsystematik-tree"' in html
+        assert "dfg_fachsystematik/dfg_cascade.js" in html
+
+    def test_ignores_the_step_values(self, pi_client, dfg_subject):
+        """The steps are UI-only: submitting them (even inconsistently with the
+        chosen subject) changes nothing and validates nothing."""
+        assert dfg_subject.area_number == "11"
+        response = pi_client.post(
+            reverse("project-create"),
+            data={
+                "title": "Steps do not matter",
+                "description": "The step values are only filters.",
+                # discipline 3 / area 21 do not contain subject 111-01.
+                "dfg_discipline": "3",
+                "dfg_area": "21",
+                "field_of_science": dfg_subject.field_of_science.pk,
+            },
+        )
+        assert response.status_code == 302
+
+        project = Project.objects.get(title="Steps do not matter")
+        assert project.field_of_science == dfg_subject.field_of_science
+
+    def test_can_be_switched_back_to_a_single_dropdown(self, pi_client, settings):
+        settings.DFG_FACHSYSTEMATIK_CASCADE = False
+        response = pi_client.get(reverse("project-create"))
+        html = response.content.decode()
+
+        assert "dfg_discipline" not in html
+        assert "dfg_fachsystematik-tree" not in html
+        assert "fos-select2" in html
+
 
 class TestProjectUpdateForm:
     def test_shows_current_subject_selected(self, pi_client, project):
@@ -98,6 +156,17 @@ class TestProjectUpdateForm:
 
         assert "fos-select2" in html
         assert f'value="{project.field_of_science.pk}" selected' in html
+
+    def test_prefills_the_steps_from_the_current_subject(self, pi_client, project):
+        """Editing starts at the project's discipline and subject area, so the
+        cascade renders in the right state even without JavaScript."""
+        response = pi_client.get(reverse("project-update", args=[project.pk]))
+        html = response.content.decode()
+
+        discipline_select = select_html(html, "dfg_discipline")
+        assert 'value="1" selected' in discipline_select
+        area_select = select_html(html, "dfg_area")
+        assert 'value="11" selected' in area_select
 
     def test_update_changes_subject(self, pi_client, project):
         new_subject = (
