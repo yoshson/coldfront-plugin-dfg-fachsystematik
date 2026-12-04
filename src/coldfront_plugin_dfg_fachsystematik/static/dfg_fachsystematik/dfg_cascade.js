@@ -261,22 +261,16 @@
       apply("subject");
     });
 
-    // The server rejected the submitted subject: leave every box unfiltered so
-    // the error message is visible and any subject can be picked. The boxes
-    // keep narrowing each other from here on.
-    if (subject.classList.contains("is-invalid")) {
-      initSelect2(discipline, {minimumResultsForSearch: Infinity});
-      initSelect2(area, {minimumResultsForSearch: Infinity});
-      initSelect2(subject, {});
-      return;
-    }
-
     initSelect2(discipline, {minimumResultsForSearch: Infinity});
     initSelect2(area, {minimumResultsForSearch: Infinity});
     initSelect2(subject, {});
 
     // Restore the state of an existing project: its subject implies an area,
-    // which implies a discipline, and the lists narrow around that.
+    // which implies a discipline, and the lists narrow around that. A
+    // rejected subject needs no case of its own: it is not among the
+    // choices, so the re-render shows nothing selected and the restore
+    // leaves every box unfiltered — exactly what the error message needs,
+    // since any subject stays pickable.
     apply("restore");
   }
 

@@ -175,8 +175,9 @@ describe("dfg cascade script", () => {
     const page = await renderCascade({ invalidSubject: true });
 
     assert.equal(page.fieldset.hidden, false);
-    // Nothing is narrowed, so the subject the error message is about stays
-    // selectable and the boxes keep narrowing each other from here on.
+    // A rejected subject is not among the choices, so the re-render shows
+    // nothing selected: the restore leaves every box unfiltered, the error
+    // message stays visible and any subject can be picked.
     assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
     assert.deepEqual(groups(page.subject), reviewBoards);
     assert.ok(page.$(page.discipline).data("select2"));
