@@ -300,6 +300,22 @@ def _replacement_kwargs(field):
     return kwargs
 
 
+def _initial_hierarchy(form, tree):
+    """The (discipline, area) numbers of ``form``'s initial subject, if any.
+
+    ``model_to_dict`` stores the foreign key's primary key, but a caller may
+    pass the ``FieldOfScience`` instance as initial instead. A subject that is
+    not a DFG subject — or none at all — leaves both filters empty.
+    """
+    selected = form.initial.get("field_of_science")
+    if selected is None:
+        return "", ""
+    selected = getattr(selected, "pk", selected)
+    area_number = tree["subjects"].get(str(selected), {}).get("area", "")
+    disciplines = {area["number"]: area["discipline"] for area in tree["areas"]}
+    return disciplines.get(area_number, ""), area_number
+
+
 def apply_dfg_field_of_science(form):
     """Use the DFG subject selector in ``form``, with the cascade if enabled.
 
@@ -323,16 +339,7 @@ def apply_dfg_field_of_science(form):
         return
 
     tree = dfg_cascade_tree()
-
-    # model_to_dict stores the foreign key's primary key, but a caller may
-    # pass the FieldOfScience instance as initial instead.
-    selected = form.initial.get("field_of_science")
-    selected = getattr(selected, "pk", selected)
-    area_number = tree["subjects"].get(str(selected), {}).get("area", "")
-    discipline_number = next(
-        (area["discipline"] for area in tree["areas"] if area["number"] == area_number),
-        "",
-    )
+    discipline_number, area_number = _initial_hierarchy(form, tree)
 
     form.fields["field_of_science"] = DfgFieldOfScienceChoiceField(
         widget=DfgSubjectSelectWidget(
