@@ -1,6 +1,6 @@
 [project]
 name = "coldfront-plugin-dfg-fachsystematik"
-version = "0.1.1"
+version = "0.2.0"
 description = "ColdFront plugin to classify projects with the DFG Fachsystematik (2024-2028)"
 readme = "README.md"
 authors = [
