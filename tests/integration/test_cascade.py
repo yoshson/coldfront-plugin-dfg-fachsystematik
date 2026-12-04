@@ -15,7 +15,6 @@ from crispy_forms.templatetags.crispy_forms_filters import as_crispy_form
 from django import forms
 
 from coldfront_plugin_dfg_fachsystematik.forms import (
-    DFG_CASCADE_TREE_ID,
     DfgCascadeFormMixin,
     DfgFieldOfScienceChoiceField,
     DfgSubjectSelectWidget,
@@ -78,9 +77,9 @@ class TestSubjectWidget:
         form = ProjectCreationFormWithDfgFieldOfScience()
         html = str(form["field_of_science"])
 
-        assert f'id="{DFG_CASCADE_TREE_ID}"' in html
+        assert 'id="id_field_of_science_tree"' in html
         assert 'type="application/json"' in html
-        payload = html.split(f'id="{DFG_CASCADE_TREE_ID}"', 1)[1]
+        payload = html.split('id="id_field_of_science_tree"', 1)[1]
         payload = payload.split(">", 1)[1].split("</script>", 1)[0]
         tree = json.loads(payload)
         assert set(tree) == {"disciplines", "areas", "subjects"}
@@ -121,8 +120,8 @@ class TestSubjectWidget:
 
         fieldset = html[html.index("<fieldset") : html.index("</fieldset>")]
         assert "Field of Science (DFG Fachsystematik)" in fieldset
-        assert 'name="dfg_discipline"' in fieldset
-        assert 'name="dfg_area"' in fieldset
+        assert 'id="id_field_of_science_discipline"' in fieldset
+        assert 'id="id_field_of_science_area"' in fieldset
         assert 'name="field_of_science"' in fieldset
         # The group is one field, so the help text describes the fieldset.
         assert 'aria-describedby="id_field_of_science_helptext"' in fieldset
@@ -142,16 +141,51 @@ class TestFormWiring:
         # They are not form fields: nothing validates or submits them.
         assert "dfg_discipline" not in form.fields
         assert "dfg_area" not in form.fields
-        assert 'name="dfg_discipline"' in html
-        assert 'name="dfg_area"' in html
+        assert 'id="id_field_of_science_discipline"' in html
+        assert 'id="id_field_of_science_area"' in html
+
+    def test_announces_the_instance_to_the_script(self):
+        """The subject select's data attributes are what the script binds to:
+        each one must point at an element the widget actually rendered."""
+        form = ProjectCreationFormWithDfgFieldOfScience()
+        html = str(form["field_of_science"])
+
+        assert 'data-dfg-discipline="id_field_of_science_discipline"' in html
+        assert 'data-dfg-area="id_field_of_science_area"' in html
+        assert 'data-dfg-tree="id_field_of_science_tree"' in html
+
+    def test_derives_the_box_ids_from_the_widget_id(self):
+        """A prefixed form gets its own set of ids, so two cascades can share
+        a page and the script binds each to its own boxes."""
+        form = ProjectCreationFormWithDfgFieldOfScience(prefix="allocation")
+        html = str(form["field_of_science"])
+
+        assert 'id="id_allocation-field_of_science_discipline"' in html
+        assert 'id="id_allocation-field_of_science_area"' in html
+        assert 'id="id_allocation-field_of_science_tree"' in html
+        assert 'data-dfg-discipline="id_allocation-field_of_science_discipline"' in html
+        # The subject select keeps its own prefixed id.
+        assert 'id="id_allocation-field_of_science"' in html
+
+    def test_renders_no_cascade_without_an_id(self):
+        """With ``auto_id`` off there is nothing for the script to bind to:
+        no boxes, no payload, no script tag — just the plain, still grouped
+        subject dropdown."""
+        form = ProjectCreationFormWithDfgFieldOfScience(auto_id="")
+        html = str(form["field_of_science"])
+
+        assert "data-dfg" not in html
+        assert "_discipline" not in html
+        assert "dfg_cascade.js" not in html
+        assert '<optgroup label="111 Ancient Cultures' in html
 
     def test_orders_the_boxes_discipline_area_subject(self):
         form = ProjectCreationFormWithDfgFieldOfScience()
         html = str(form["field_of_science"])
 
         assert (
-            html.index('name="dfg_discipline"')
-            < html.index('name="dfg_area"')
+            html.index('id="id_field_of_science_discipline"')
+            < html.index('id="id_field_of_science_area"')
             < html.index('name="field_of_science"')
         )
 
@@ -160,9 +194,9 @@ class TestFormWiring:
         form = ProjectCreationFormWithDfgFieldOfScience()
         html = str(form["field_of_science"])
 
-        discipline = html[html.index('name="dfg_discipline"') :]
+        discipline = html[html.index('id="id_field_of_science_discipline"') :]
         discipline = discipline[: discipline.index("</select>")]
-        area = html[html.index('name="dfg_area"') :]
+        area = html[html.index('id="id_field_of_science_area"') :]
         area = area[: area.index("</select>")]
 
         assert len(discipline.split("<option")) == 6  # 4 + empty + <select
@@ -231,9 +265,9 @@ class TestCustomFormIntegration:
         # One field, three boxes: the filters live in its widget.
         assert list(form.fields) == ["field_of_science", "quantity"]
         html = str(form["field_of_science"])
-        assert 'name="dfg_discipline"' in html
-        assert 'name="dfg_area"' in html
-        assert "dfg-fachsystematik-tree" in html
+        assert 'id="id_field_of_science_discipline"' in html
+        assert 'id="id_field_of_science_area"' in html
+        assert 'data-dfg-tree="id_field_of_science_tree"' in html
         assert "dfg_fachsystematik/dfg_cascade.js" in html
         assert '<optgroup label="111 Ancient Cultures' in html
 

@@ -20,14 +20,16 @@
  * JavaScript the subject dropdown keeps working as the flat, searchable list
  * it always was. Everything the script needs is imported from the
  * server-rendered markup and the embedded hierarchy JSON — no AJAX endpoints.
+ *
+ * Each cascade instance announces itself on its subject select: the
+ * data-dfg-discipline/-area/-tree attributes point at the two filter boxes and
+ * the hierarchy payload, whose ids are derived from the subject select's own
+ * id. Prefixed forms therefore get their own cascade, and two of them can
+ * share a page. The script tag may equally be on the page more than once (one
+ * per rendered widget), so an already-bound subject is skipped.
  */
 (function () {
   "use strict";
-
-  var TREE_ID = "dfg-fachsystematik-tree";
-  var DISCIPLINE_ID = "id_dfg_discipline";
-  var AREA_ID = "id_dfg_area";
-  var SUBJECT_ID = "id_field_of_science";
 
   function whenReady(handler) {
     if (document.readyState === "loading") {
@@ -95,18 +97,14 @@
 
   /* ---------------------------------------------------------------- cascade */
 
-  whenReady(function () {
-    var $ = window.jQuery;
-    if (!$ || !$.fn || !$.fn.select2) {
-      return; // no select2 on the page: leave the plain selects alone
-    }
-
-    var treeNode = document.getElementById(TREE_ID);
-    var discipline = document.getElementById(DISCIPLINE_ID);
-    var area = document.getElementById(AREA_ID);
-    var subject = document.getElementById(SUBJECT_ID);
-    if (!treeNode || !discipline || !area || !subject) {
-      return; // not the cascade form (e.g. the Django admin)
+  function startCascade($, subject) {
+    var discipline = document.getElementById(
+      subject.getAttribute("data-dfg-discipline")
+    );
+    var area = document.getElementById(subject.getAttribute("data-dfg-area"));
+    var treeNode = document.getElementById(subject.getAttribute("data-dfg-tree"));
+    if (!discipline || !area || !treeNode) {
+      return; // incomplete markup: keep the server-rendered fallback
     }
 
     var tree;
@@ -280,5 +278,24 @@
     // Restore the state of an existing project: its subject implies an area,
     // which implies a discipline, and the lists narrow around that.
     apply("restore");
+  }
+
+  whenReady(function () {
+    var $ = window.jQuery;
+    if (!$ || !$.fn || !$.fn.select2) {
+      return; // no select2 on the page: leave the plain selects alone
+    }
+
+    Array.prototype.forEach.call(
+      document.querySelectorAll("select[data-dfg-tree]"),
+      function (subject) {
+        // The script tag is rendered once per widget, so a page may carry it
+        // more than once: subjects that are already bound are skipped.
+        if (!$.data(subject, "dfg-cascade")) {
+          $.data(subject, "dfg-cascade", true);
+          startCascade($, subject);
+        }
+      }
+    );
   });
 })();

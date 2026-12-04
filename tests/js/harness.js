@@ -23,13 +23,14 @@ const read = (id) => readFileSync(require.resolve(id), "utf8");
 const JQUERY_SOURCE = read("jquery/dist/jquery.js");
 const SELECT2_SOURCE = read("select2/dist/js/select2.full.js");
 
-const CASCADE_SCRIPT = readFileSync(
-  new URL(
-    "../../src/coldfront_plugin_dfg_fachsystematik/static/dfg_fachsystematik/dfg_cascade.js",
-    import.meta.url
-  ),
-  "utf8"
+const CASCADE_SCRIPT_PATH = new URL(
+  "../../src/coldfront_plugin_dfg_fachsystematik/static/dfg_fachsystematik/dfg_cascade.js",
+  import.meta.url
 );
+
+/** The cascade script, for tests that evaluate it a second time (as a page
+ * with two cascade widgets would make the browser do). */
+export const CASCADE_SCRIPT = readFileSync(CASCADE_SCRIPT_PATH, "utf8");
 
 /*
  * The slice of the DFG hierarchy the script reads: ``areas[].discipline`` and
@@ -51,6 +52,12 @@ export const TREE = {
   },
 };
 
+const reviewBoards = [
+  ["111 Ancient Cultures", [["101", "101 Prehistory"], ["102", "102 Classical Archaeology"]]],
+  ["112 Non-European Cultures", [["111", "111 Ethnology"]]],
+  ["201 Biology", [["201", "201 Zoology"]]],
+];
+
 // ``[value, label, selected]`` triples, rendered as the <option>s of a step.
 function options(entries) {
   return entries
@@ -61,77 +68,73 @@ function options(entries) {
     .join("");
 }
 
-function optgroups(groups) {
-  return groups
-    .map(
-      ([label, subjects]) =>
-        `<optgroup label="${label}">${options(subjects)}</optgroup>`
-    )
-    .join("");
-}
-
-function page({ selected = "", invalidSubject = false, tree = TREE } = {}) {
+/*
+ * One cascade instance, as the widget template renders it: the three steps in
+ * crispy's fieldset, ids derived from the subject select's own id, the subject
+ * select announcing the instance through data-dfg-* attributes, and the
+ * hierarchy JSON next to it.
+ */
+function instance({ subjectId, tree, selected = "", invalidSubject = false } = {}) {
   const isSelected = (value) => value === selected;
   const invalid = invalidSubject ? " is-invalid" : "";
+  const disciplineId = `${subjectId}_discipline`;
+  const areaId = `${subjectId}_area`;
+  const treeId = `${subjectId}_tree`;
+  const treeJson = typeof tree === "string" ? tree : JSON.stringify(tree ?? TREE);
 
+  return `<fieldset aria-describedby="${subjectId}_helptext">
+    <div class="mb-3">
+      <label for="${disciplineId}" class="form-label">Scientific discipline</label>
+      <select name="dfg_discipline" id="${disciplineId}" class="form-select"
+              data-placeholder="Select a scientific discipline">
+        <option value=""></option>
+        <option value="1">1 Humanities and Social Sciences</option>
+        <option value="2">2 Life Sciences</option>
+      </select>
+    </div>
+    <div class="mb-3">
+      <label for="${areaId}" class="form-label">Subject area</label>
+      <select name="dfg_area" id="${areaId}" class="form-select"
+              data-placeholder="Select a subject area">
+        <option value=""></option>
+        <option value="11">11 Humanities</option>
+        <option value="12">12 Social Sciences</option>
+        <option value="21">21 Biology</option>
+      </select>
+    </div>
+    <div class="mb-3">
+      <label for="${subjectId}" class="form-label">Subject</label>
+      <select name="field_of_science" id="${subjectId}"
+              class="form-select${invalid}"
+              data-dfg-discipline="${disciplineId}"
+              data-dfg-area="${areaId}"
+              data-dfg-tree="${treeId}"
+              data-placeholder="Select a subject (Fach)">
+        <option value=""></option>
+        ${reviewBoards
+          .map(
+            ([label, subjects]) =>
+              `<optgroup label="${label}">${options(
+                subjects.map(([value, label]) => [value, label, isSelected(value)])
+              )}</optgroup>`
+          )
+          .join("")}
+      </select>
+    </div>
+    <script id="${treeId}" type="application/json">${treeJson}</script>
+  </fieldset>`;
+}
+
+function page({ selected, invalidSubject, tree, more }) {
+  const first = instance({ subjectId: "id_field_of_science", tree, selected, invalidSubject });
+  const rest = (more ?? []).map((options_) => instance({ tree: TREE, ...options_ }));
   return `<!doctype html>
 <html lang="en">
 <head><title>Create project</title></head>
 <body>
   <form method="post">
     <div id="div_id_field_of_science" class="mb-3">
-      <fieldset aria-describedby="id_field_of_science_helptext">
-        <legend for="id_field_of_science" class="form-label requiredField fs-6">
-          Field of Science (DFG Fachsystematik)<span class="asteriskField">*</span>
-        </legend>
-        <div class="mb-3">
-          <label for="id_dfg_discipline" class="form-label">Scientific discipline</label>
-          <select name="dfg_discipline" id="id_dfg_discipline" class="form-select"
-                  data-placeholder="Select a scientific discipline">
-            <option value="">---------</option>
-            ${options([
-              ["1", "1 Humanities and Social Sciences"],
-              ["2", "2 Life Sciences"],
-            ])}
-          </select>
-        </div>
-        <div class="mb-3">
-          <label for="id_dfg_area" class="form-label">Subject area</label>
-          <select name="dfg_area" id="id_dfg_area" class="form-select"
-                  data-placeholder="Select a subject area">
-            <option value="">---------</option>
-            ${options([
-              ["11", "11 Humanities"],
-              ["12", "12 Social Sciences"],
-              ["21", "21 Biology"],
-            ])}
-          </select>
-        </div>
-        <div class="mb-3">
-          <label for="id_field_of_science" class="form-label">Subject</label>
-          <select name="field_of_science" id="id_field_of_science"
-                  class="form-select${invalid}">
-        <option value=""></option>
-        ${optgroups([
-          [
-            "111 Ancient Cultures",
-            [
-              ["101", "101 Prehistory", isSelected("101")],
-              ["102", "102 Classical Archaeology", isSelected("102")],
-            ],
-          ],
-          [
-            "112 Non-European Cultures",
-            [["111", "111 Ethnology", isSelected("111")]],
-          ],
-          ["201 Biology", [["201", "201 Zoology", isSelected("201")]]],
-        ])}
-          </select>
-        </div>
-      </fieldset>
-      <script id="dfg-fachsystematik-tree" type="application/json">${
-        typeof tree === "string" ? tree : JSON.stringify(tree)
-      }</script>
+      ${[first, ...rest].join("\n")}
     </div>
   </form>
 </body>
@@ -168,7 +171,11 @@ export function takePageErrors() {
  *   the element entirely
  * @param {boolean} [options.select2] put select2 on the page (default true)
  * @param {boolean} [options.jquery] load jQuery at all (default true)
- * @returns {Promise<object>} the window, jQuery and the four elements
+ * @param {Array<object>} [options.more] further cascade instances to render
+ *   (e.g. `{subjectId: "id_extra-field_of_science"}`); they receive the full
+ *   TREE payload
+ * @returns {Promise<object>} the window, jQuery, the first instance's elements
+ *   and, under ``instances``, the elements of every cascade on the page
  */
 export async function renderCascade({
   selected = "",
@@ -176,13 +183,14 @@ export async function renderCascade({
   tree = TREE,
   select2 = true,
   jquery = true,
+  more = [],
 } = {}) {
-  const markup = page({ selected, invalidSubject, tree });
+  const markup = page({ selected, invalidSubject, tree, more });
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error) => pageErrors.push(error));
   const dom = new JSDOM(
     tree === null
-      ? markup.replace(/<script id="dfg-fachsystematik-tree".*?<\/script>/s, "")
+      ? markup.replace(/<script id="id_field_of_science_tree".*?<\/script>/s, "")
       : markup,
     {
       runScripts: "outside-only",
@@ -203,14 +211,24 @@ export async function renderCascade({
   window.eval(CASCADE_SCRIPT);
   await whenLoaded(window);
 
+  const instanceHandles = (subjectId) => ({
+    subject: document.getElementById(subjectId),
+    discipline: document.getElementById(`${subjectId}_discipline`),
+    area: document.getElementById(`${subjectId}_area`),
+    tree: document.getElementById(`${subjectId}_tree`),
+  });
+  const first = instanceHandles("id_field_of_science");
+  const instances = [
+    first,
+    ...more.map(({ subjectId }) => instanceHandles(subjectId)),
+  ];
+
   return {
     window,
     document,
     $: window.jQuery,
-    tree: document.getElementById("dfg-fachsystematik-tree"),
-    discipline: document.getElementById("id_dfg_discipline"),
-    area: document.getElementById("id_dfg_area"),
-    subject: document.getElementById("id_field_of_science"),
+    ...first,
+    instances,
     // The three boxes are one field: crispy wraps them in a single fieldset.
     fieldset: document.querySelector("fieldset"),
     subjectStep: document.getElementById("div_id_field_of_science"),

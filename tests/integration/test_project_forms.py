@@ -14,9 +14,9 @@ from django.urls import reverse
 pytestmark = pytest.mark.django_db
 
 
-def select_html(html, field_name):
+def select_html(html, field_id):
     """The markup of one <select>, to assert on its options in isolation."""
-    start = html.index(f'name="{field_name}"')
+    start = html.index(f'id="{field_id}"')
     return html[start : html.index("</select>", start)]
 
 
@@ -102,26 +102,29 @@ class TestProjectCreateForm:
         # The boxes come in hierarchy order and are one group, labelled by the
         # subject field's legend ...
         assert (
-            html.index('name="dfg_discipline"')
-            < html.index('name="dfg_area"')
+            html.index('id="id_field_of_science_discipline"')
+            < html.index('id="id_field_of_science_area"')
             < html.index('name="field_of_science"')
         )
         fieldset = html[html.index("<fieldset") : html.index("</fieldset>")]
         assert "Field of Science (DFG Fachsystematik)" in fieldset
         assert 'name="field_of_science"' in fieldset
         # ... offer every level's options (the script narrows them) ...
-        discipline_select = select_html(html, "dfg_discipline")
+        discipline_select = select_html(html, "id_field_of_science_discipline")
         assert "4 Engineering Sciences · Ingenieurwissenschaften" in discipline_select
         assert len(discipline_select.split("<option")) == 6  # 4 + empty + <select
-        area_select = select_html(html, "dfg_area")
+        area_select = select_html(html, "id_field_of_science_area")
         assert "21 Biology · Biologie" in area_select
-        # ... and hand the hierarchy to the script as embedded JSON.
-        assert 'id="dfg-fachsystematik-tree"' in html
+        # ... and announce themselves to the script, which binds each instance
+        # through the data attributes and the hierarchy JSON they point at.
+        assert 'data-dfg-discipline="id_field_of_science_discipline"' in html
+        assert 'id="id_field_of_science_tree"' in html
         assert "dfg_fachsystematik/dfg_cascade.js" in html
 
     def test_ignores_the_step_values(self, pi_client, dfg_subject):
-        """The steps are UI-only: submitting them (even inconsistently with the
-        chosen subject) changes nothing and validates nothing."""
+        """The steps are UI-only: a crafted request may post their keys (even
+        inconsistently with the chosen subject) — nothing validates or stores
+        them."""
         assert dfg_subject.area_number == "11"
         response = pi_client.post(
             reverse("project-create"),
@@ -144,8 +147,9 @@ class TestProjectCreateForm:
         response = pi_client.get(reverse("project-create"))
         html = response.content.decode()
 
-        assert "dfg_discipline" not in html
-        assert "dfg_fachsystematik-tree" not in html
+        assert "data-dfg" not in html
+        assert "id_field_of_science_tree" not in html
+        assert "dfg_fachsystematik/dfg_cascade.js" not in html
         assert "fos-select2" in html
 
 
@@ -164,9 +168,9 @@ class TestProjectUpdateForm:
         response = pi_client.get(reverse("project-update", args=[project.pk]))
         html = response.content.decode()
 
-        discipline_select = select_html(html, "dfg_discipline")
+        discipline_select = select_html(html, "id_field_of_science_discipline")
         assert 'value="1" selected' in discipline_select
-        area_select = select_html(html, "dfg_area")
+        area_select = select_html(html, "id_field_of_science_area")
         assert 'value="11" selected' in area_select
 
     def test_update_changes_subject(self, pi_client, project):

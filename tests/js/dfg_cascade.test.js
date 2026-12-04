@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
 import {
+  CASCADE_SCRIPT,
   TREE,
   groups,
   pick,
@@ -209,5 +210,38 @@ describe("dfg cascade script", () => {
 
     assert.equal(page.tree, null);
     assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
+  });
+
+  test("two cascades on one page narrow independently", async () => {
+    // The second instance has a prefixed id, as a second form would render it.
+    const page = await renderCascade({
+      more: [{ subjectId: "id_extra-field_of_science" }],
+    });
+    const [first, second] = page.instances;
+
+    pick(page, first.discipline, "1");
+    assert.deepEqual(values(first.area), ["", "11", "12"]);
+    // The other instance is untouched.
+    assert.deepEqual(values(second.area), ["", "11", "12", "21"]);
+
+    pick(page, second.subject, "201");
+    assert.equal(second.area.value, "21");
+    assert.equal(second.discipline.value, "2");
+    assert.equal(first.area.value, ""); // nothing was picked there
+    assert.deepEqual(values(first.subject), ["", "101", "102", "111"]);
+  });
+
+  test("a second script tag skips instances that are already bound", async () => {
+    // The script tag is rendered once per widget: a page with two cascades
+    // carries it twice, so the second run must not re-initialise anything.
+    const page = await renderCascade();
+    const select2 = page.$(page.subject).data("select2");
+
+    page.window.eval(CASCADE_SCRIPT);
+
+    assert.equal(page.$(page.subject).data("select2"), select2);
+    pick(page, page.discipline, "1");
+    assert.deepEqual(values(page.area), ["", "11", "12"]);
+    assert.deepEqual(takePageErrors(), []);
   });
 });

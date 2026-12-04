@@ -8,10 +8,10 @@ this module only changes *how* the subject is picked:
 2. subject area (Fachgebiet, 14 options),
 3. subject (Fach, 214 options, grouped by review board/Fachkollegium).
 
-Steps 1 and 2 are UI-only filters: the ``dfg_discipline`` and ``dfg_area``
-boxes are not form fields at all, so they are never validated against the saved
-value and never stored. The subject remains the single submitted field, so the
-saved value is a plain ``FieldOfScience`` primary key as before.
+Steps 1 and 2 are UI-only filters: they are not form fields at all, so they are
+never validated against the saved value and never stored. The subject remains
+the single submitted field, so the saved value is a plain ``FieldOfScience``
+primary key as before.
 
 All three boxes render at once and are always enabled, for every visitor:
 without JavaScript they are simply the complete lists, i.e. the
@@ -24,6 +24,13 @@ The three boxes are one form field, so crispy can wrap them in a single
 ``<fieldset>`` whose ``<legend>`` is the field's label: the widget template
 renders the two filter boxes itself and declares ``use_fieldset``.
 
+Nothing of the cascade is global: the filter boxes and the hierarchy blob get
+their ids from the subject select's own id (so a prefixed form gets its own
+set, and two cascades can share a page), and the subject select announces
+them to the script through ``data-dfg-*`` attributes. A form rendered
+without ids (``auto_id`` off) therefore gets no cascade at all — just the
+plain, still searchable subject dropdown.
+
 Set ``DFG_FACHSYSTEMATIK_CASCADE = False`` to keep a single flat select2
 dropdown instead.
 """
@@ -34,9 +41,6 @@ from coldfront.core.field_of_science.models import FieldOfScience
 from coldfront.core.project.forms import ProjectCreationForm
 from django import forms
 from django.conf import settings
-
-#: DOM id of the JSON blob carrying the hierarchy to ``dfg_cascade.js``.
-DFG_CASCADE_TREE_ID = "dfg-fachsystematik-tree"
 
 #: Label of the third box; the field's own label is the fieldset legend.
 SUBJECT_STEP_LABEL = "Subject (Fach)"
@@ -141,21 +145,40 @@ class DfgSubjectSelectWidget(forms.Select):
     ``use_fieldset`` makes crispy wrap all three boxes in one ``<fieldset>``
     with the field's label as its ``<legend>``; the boxes are not separate form
     fields, which is also why the filters are never validated or submitted.
+
+    The cascade is tied to the subject select's own id: the filter boxes get
+    ids derived from it (``<id>_discipline``, ``<id>_area``) as does the
+    hierarchy blob (``<id>_tree``), and ``data-dfg-*`` attributes on the
+    subject select point the script at all three. A prefixed form therefore
+    gets its own cascade, and two of them can share a page; a widget without
+    an id (``auto_id`` off) or without a hierarchy renders the plain subject
+    select only.
     """
 
     template_name = "dfg_fachsystematik/widgets/dfg_subject_select.html"
     use_fieldset = True
 
-    def __init__(self, attrs=None, choices=(), *, tree=None, steps=()):
+    def __init__(self, attrs=None, choices=(), *, tree=None, discipline="", area=""):
         super().__init__(attrs, choices)
         self.tree = tree if tree is not None else {}
-        self.steps = list(steps)
+        self.discipline = str(discipline or "")
+        self.area = str(area or "")
 
     def get_context(self, name, value, attrs):
         context = super().get_context(name, value, attrs)
+        subject_id = context["widget"]["attrs"].get("id")
+        if not subject_id or not self.tree:
+            return context
+
+        steps = dfg_cascade_steps(self.tree, discipline=self.discipline, area=self.area)
+        for step in steps:
+            step["id"] = f"{subject_id}_{step['key']}"
+            context["widget"]["attrs"][f"data-dfg-{step['key']}"] = step["id"]
+        tree_id = f"{subject_id}_tree"
+        context["widget"]["attrs"]["data-dfg-tree"] = tree_id
+        context["dfg_steps"] = steps
         context["dfg_tree"] = self.tree
-        context["dfg_tree_id"] = DFG_CASCADE_TREE_ID
-        context["dfg_steps"] = self.steps
+        context["dfg_tree_id"] = tree_id
         context["dfg_subject_label"] = SUBJECT_STEP_LABEL
         return context
 
@@ -234,19 +257,21 @@ def dfg_cascade_steps(tree, *, discipline="", area=""):
     All options are always present — that is the no-JavaScript fallback; the
     script narrows them in the browser. ``selected`` carries the state of an
     existing project so the boxes also render correctly without JavaScript.
+    ``key`` is what the boxes' ids are derived from at render time, alongside
+    the data attributes that point the script at them.
     """
     return [
         {
+            "key": "discipline",
             "name": "dfg_discipline",
-            "id": "id_dfg_discipline",
             "label": "Scientific discipline (Wissenschaftsbereich)",
             "placeholder": "Select a scientific discipline",
             "selected": str(discipline or ""),
             "options": dfg_cascade_level_options(tree["disciplines"]),
         },
         {
+            "key": "area",
             "name": "dfg_area",
-            "id": "id_dfg_area",
             "label": "Subject area (Fachgebiet)",
             "placeholder": "Select a subject area",
             "selected": str(area or ""),
@@ -312,10 +337,7 @@ def apply_dfg_field_of_science(form):
 
     form.fields["field_of_science"] = DfgFieldOfScienceChoiceField(
         widget=DfgSubjectSelectWidget(
-            tree=tree,
-            steps=dfg_cascade_steps(
-                tree, discipline=discipline_number, area=area_number
-            ),
+            tree=tree, discipline=discipline_number, area=area_number
         ),
         **_replacement_kwargs(existing),
     )

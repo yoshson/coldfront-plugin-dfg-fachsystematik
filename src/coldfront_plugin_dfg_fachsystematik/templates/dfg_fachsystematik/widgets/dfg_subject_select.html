@@ -8,6 +8,16 @@
   single <fieldset> whose <legend> is the field's label — the boxes carry their
   own labels instead of being separate fields.
 
+  Nothing is rendered when the widget has no id or no hierarchy (see
+  DfgSubjectSelectWidget.get_context): without ids there is nothing for the
+  script to bind to, and the field stays the plain, still searchable subject
+  dropdown.
+
+  The subject select's data-dfg-* attributes point the script at the two
+  filter boxes and the hierarchy blob, whose ids are all derived from the
+  subject select's own id — which is what lets a prefixed form have its own
+  cascade and two of them share a page.
+
   The script is deferred, so it runs once the document is complete.
   ``json_script`` escapes ``</script>`` sequences inside the data.
 {% endcomment %}
@@ -21,8 +31,7 @@
   </div>
 {% endfor %}
 <div class="mb-3">
-  <label class="form-label" for="{{ widget.attrs.id }}">{{ dfg_subject_label }}</label>
+  <label class="form-label"{% if widget.attrs.id %} for="{{ widget.attrs.id }}"{% endif %}>{{ dfg_subject_label }}</label>
   {% include "django/forms/widgets/select.html" %}
 </div>
-{{ dfg_tree|json_script:dfg_tree_id }}
-<script src="{% static 'dfg_fachsystematik/dfg_cascade.js' %}" defer></script>
+{% if dfg_tree %}{{ dfg_tree|json_script:dfg_tree_id }}<script src="{% static 'dfg_fachsystematik/dfg_cascade.js' %}" defer></script>{% endif %}
