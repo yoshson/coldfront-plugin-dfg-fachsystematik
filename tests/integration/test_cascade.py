@@ -1,9 +1,9 @@
-"""The three-step selection's data layer: hierarchy, widget and form wiring.
+"""The three-box selection's data layer: hierarchy, widget and form wiring.
 
 These tests stay below the HTTP layer — the hierarchy handed to the cascade
-script, the widget markup that carries it, and the two filter steps the form
-mixin adds. The end-to-end behaviour through ColdFront's views is covered by
-``test_project_forms.py``.
+script, the widget markup that carries the three boxes (and the fieldset crispy
+renders around them), and the form wiring. The end-to-end behaviour through
+ColdFront's views is covered by ``test_project_forms.py``.
 """
 
 import json
@@ -11,14 +11,14 @@ import json
 import pytest
 from coldfront.core.field_of_science.models import FieldOfScience
 from coldfront.core.project.forms import ProjectCreationForm
+from crispy_forms.templatetags.crispy_forms_filters import as_crispy_form
 from django import forms
 
 from coldfront_plugin_dfg_fachsystematik.forms import (
-    CASCADE_FIELD_ORDER,
     DFG_CASCADE_TREE_ID,
     DfgCascadeFormMixin,
-    DfgCascadeStepField,
     DfgFieldOfScienceChoiceField,
+    DfgSubjectSelectWidget,
     ProjectCreationFormWithDfgFieldOfScience,
     apply_dfg_field_of_science,
     dfg_cascade_tree,
@@ -105,44 +105,84 @@ class TestSubjectWidget:
 
         assert finders.find("dfg_fachsystematik/dfg_cascade.js")
 
+    def test_declares_a_fieldset_for_crispy(self):
+        """crispy can only group a single field, so the widget claims one."""
+        form = ProjectCreationFormWithDfgFieldOfScience()
+
+        widget = form.fields["field_of_science"].widget
+        assert isinstance(widget, DfgSubjectSelectWidget)
+        assert widget.use_fieldset is True
+
+    def test_crispy_wraps_the_selection_in_one_fieldset(self):
+        """``{{ form|crispy }}`` gives the three boxes one legend and one group."""
+        form = ProjectCreationFormWithDfgFieldOfScience()
+
+        html = str(as_crispy_form(form))
+
+        fieldset = html[html.index("<fieldset") : html.index("</fieldset>")]
+        assert "Field of Science (DFG Fachsystematik)" in fieldset
+        assert 'name="dfg_discipline"' in fieldset
+        assert 'name="dfg_area"' in fieldset
+        assert 'name="field_of_science"' in fieldset
+        # The group is one field, so the help text describes the fieldset.
+        assert 'aria-describedby="id_field_of_science_helptext"' in fieldset
+
+    def test_renders_no_fieldset_without_the_cascade(self, settings):
+        settings.DFG_FACHSYSTEMATIK_CASCADE = False
+        form = ProjectCreationFormWithDfgFieldOfScience()
+
+        assert "<fieldset" not in str(as_crispy_form(form))
+
 
 class TestFormWiring:
-    def test_adds_the_two_filter_steps(self):
+    def test_renders_the_two_filter_boxes_inside_the_widget(self):
         form = ProjectCreationFormWithDfgFieldOfScience()
+        html = str(form["field_of_science"])
 
-        assert isinstance(form.fields["dfg_discipline"], DfgCascadeStepField)
-        assert isinstance(form.fields["dfg_area"], DfgCascadeStepField)
-        assert form.fields["dfg_discipline"].required is False
-        assert form.fields["dfg_area"].required is False
+        # They are not form fields: nothing validates or submits them.
+        assert "dfg_discipline" not in form.fields
+        assert "dfg_area" not in form.fields
+        assert 'name="dfg_discipline"' in html
+        assert 'name="dfg_area"' in html
 
-    def test_orders_the_steps_before_the_subject(self):
+    def test_orders_the_boxes_discipline_area_subject(self):
         form = ProjectCreationFormWithDfgFieldOfScience()
+        html = str(form["field_of_science"])
 
-        field_order = list(form.fields)
-        expected = [name for name in CASCADE_FIELD_ORDER if name in form.fields]
-        assert field_order[: len(expected)] == expected
+        assert (
+            html.index('name="dfg_discipline"')
+            < html.index('name="dfg_area"')
+            < html.index('name="field_of_science"')
+        )
 
-    def test_steps_offer_every_option_without_javascript(self):
-        """The script narrows the steps; the markup must not pre-filter them."""
+    def test_boxes_offer_every_option_without_javascript(self):
+        """The script narrows the boxes; the markup must not pre-filter them."""
         form = ProjectCreationFormWithDfgFieldOfScience()
+        html = str(form["field_of_science"])
 
-        assert len(form.fields["dfg_discipline"].choices) == 5  # 4 + empty
-        assert len(form.fields["dfg_area"].choices) == 15  # 14 + empty
+        discipline = html[html.index('name="dfg_discipline"') :]
+        discipline = discipline[: discipline.index("</select>")]
+        area = html[html.index('name="dfg_area"') :]
+        area = area[: area.index("</select>")]
 
-    def test_prefills_the_steps_from_an_existing_subject(self, dfg_subject):
+        assert len(discipline.split("<option")) == 6  # 4 + empty + <select
+        assert len(area.split("<option")) == 16  # 14 + empty + <select
+
+    def test_prefills_the_boxes_from_an_existing_subject(self, dfg_subject):
         form = ProjectCreationFormWithDfgFieldOfScience(
             initial={"field_of_science": dfg_subject.field_of_science_id}
         )
+        html = str(form["field_of_science"])
 
-        assert form.fields["dfg_discipline"].initial == "1"
-        assert form.fields["dfg_area"].initial == "11"
+        assert 'value="1" selected' in html
+        assert 'value="11" selected' in html
 
     def test_prefills_from_a_field_of_science_instance(self, dfg_subject):
         form = ProjectCreationFormWithDfgFieldOfScience(
             initial={"field_of_science": dfg_subject.field_of_science}
         )
 
-        assert form.fields["dfg_area"].initial == "11"
+        assert 'value="11" selected' in str(form["field_of_science"])
 
     def test_leaves_forms_without_a_field_of_science_alone(self):
         class OtherForm(forms.Form):
@@ -178,7 +218,7 @@ class TestFormWiring:
 class TestCustomFormIntegration:
     """The documented reuse path: mix the cascade into one's own form."""
 
-    def test_plain_form_gets_the_three_steps(self):
+    def test_plain_form_gets_the_three_boxes(self):
         class PlainForm(DfgCascadeFormMixin, forms.Form):
             # A lazy queryset, so importing the form needs no database.
             field_of_science = forms.ModelChoiceField(
@@ -188,13 +228,11 @@ class TestCustomFormIntegration:
 
         form = PlainForm()
 
-        assert list(form.fields) == [
-            "dfg_discipline",
-            "dfg_area",
-            "field_of_science",
-            "quantity",
-        ]
-        html = str(form)
+        # One field, three boxes: the filters live in its widget.
+        assert list(form.fields) == ["field_of_science", "quantity"]
+        html = str(form["field_of_science"])
+        assert 'name="dfg_discipline"' in html
+        assert 'name="dfg_area"' in html
         assert "dfg-fachsystematik-tree" in html
         assert "dfg_fachsystematik/dfg_cascade.js" in html
         assert '<optgroup label="111 Ancient Cultures' in html

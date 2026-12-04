@@ -2,7 +2,7 @@
 
 These tests drive ColdFront's real project create/update views with the
 Django test client, so they cover the whole patched stack: view → form →
-three-step selection → grouped select2 widget → validation → save on the core
+three-box selection → grouped select2 widget → validation → save on the core
 ``Project.field_of_science`` foreign key.
 """
 
@@ -95,19 +95,20 @@ class TestProjectCreateForm:
         assert response.status_code == 200  # the form is re-rendered
         assert not Project.objects.filter(title="Must not be created").exists()
 
-    def test_offers_the_three_step_selection(self, pi_client):
+    def test_offers_the_three_box_selection(self, pi_client):
         response = pi_client.get(reverse("project-create"))
         html = response.content.decode()
 
-        # Step 1 and 2 come before the subject select ...
+        # The boxes come in hierarchy order and are one group, labelled by the
+        # subject field's legend ...
         assert (
             html.index('name="dfg_discipline"')
             < html.index('name="dfg_area"')
             < html.index('name="field_of_science"')
         )
-        # ... are marked as steps for dfg_cascade.js ...
-        assert 'data-dfg-step="discipline"' in html
-        assert 'data-dfg-step="area"' in html
+        fieldset = html[html.index("<fieldset") : html.index("</fieldset>")]
+        assert "Field of Science (DFG Fachsystematik)" in fieldset
+        assert 'name="field_of_science"' in fieldset
         # ... offer every level's options (the script narrows them) ...
         discipline_select = select_html(html, "dfg_discipline")
         assert "4 Engineering Sciences · Ingenieurwissenschaften" in discipline_select
@@ -157,9 +158,9 @@ class TestProjectUpdateForm:
         assert "fos-select2" in html
         assert f'value="{project.field_of_science.pk}" selected' in html
 
-    def test_prefills_the_steps_from_the_current_subject(self, pi_client, project):
-        """Editing starts at the project's discipline and subject area, so the
-        cascade renders in the right state even without JavaScript."""
+    def test_prefills_the_boxes_from_the_current_subject(self, pi_client, project):
+        """Editing renders the boxes narrowed around the project's subject, so
+        the selection is in the right state even without JavaScript."""
         response = pi_client.get(reverse("project-update", args=[project.pk]))
         html = response.content.decode()
 

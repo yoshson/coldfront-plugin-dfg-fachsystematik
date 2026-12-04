@@ -79,31 +79,38 @@ function page({ selected = "", invalidSubject = false, tree = TREE } = {}) {
 <head><title>Create project</title></head>
 <body>
   <form method="post">
-    <div id="div_id_dfg_discipline" class="mb-3">
-      <label for="id_dfg_discipline" class="form-label">Scientific discipline</label>
-      <select name="dfg_discipline" id="id_dfg_discipline" class="form-select">
-        <option value="">---------</option>
-        ${options([
-          ["1", "1 Humanities and Social Sciences"],
-          ["2", "2 Life Sciences"],
-        ])}
-      </select>
-    </div>
-    <div id="div_id_dfg_area" class="mb-3">
-      <label for="id_dfg_area" class="form-label">Subject area</label>
-      <select name="dfg_area" id="id_dfg_area" class="form-select">
-        <option value="">---------</option>
-        ${options([
-          ["11", "11 Humanities"],
-          ["12", "12 Social Sciences"],
-          ["21", "21 Biology"],
-        ])}
-      </select>
-    </div>
     <div id="div_id_field_of_science" class="mb-3">
-      <label for="id_field_of_science" class="form-label">Subject</label>
-      <select name="field_of_science" id="id_field_of_science"
-              class="form-select${invalid}">
+      <fieldset aria-describedby="id_field_of_science_helptext">
+        <legend for="id_field_of_science" class="form-label requiredField fs-6">
+          Field of Science (DFG Fachsystematik)<span class="asteriskField">*</span>
+        </legend>
+        <div class="mb-3">
+          <label for="id_dfg_discipline" class="form-label">Scientific discipline</label>
+          <select name="dfg_discipline" id="id_dfg_discipline" class="form-select"
+                  data-placeholder="Select a scientific discipline">
+            <option value="">---------</option>
+            ${options([
+              ["1", "1 Humanities and Social Sciences"],
+              ["2", "2 Life Sciences"],
+            ])}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="id_dfg_area" class="form-label">Subject area</label>
+          <select name="dfg_area" id="id_dfg_area" class="form-select"
+                  data-placeholder="Select a subject area">
+            <option value="">---------</option>
+            ${options([
+              ["11", "11 Humanities"],
+              ["12", "12 Social Sciences"],
+              ["21", "21 Biology"],
+            ])}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="id_field_of_science" class="form-label">Subject</label>
+          <select name="field_of_science" id="id_field_of_science"
+                  class="form-select${invalid}">
         <option value=""></option>
         ${optgroups([
           [
@@ -119,7 +126,9 @@ function page({ selected = "", invalidSubject = false, tree = TREE } = {}) {
           ],
           ["201 Biology", [["201", "201 Zoology", isSelected("201")]]],
         ])}
-      </select>
+          </select>
+        </div>
+      </fieldset>
       <script id="dfg-fachsystematik-tree" type="application/json">${
         typeof tree === "string" ? tree : JSON.stringify(tree)
       }</script>
@@ -202,8 +211,8 @@ export async function renderCascade({
     discipline: document.getElementById("id_dfg_discipline"),
     area: document.getElementById("id_dfg_area"),
     subject: document.getElementById("id_field_of_science"),
-    disciplineStep: document.getElementById("div_id_dfg_discipline"),
-    areaStep: document.getElementById("div_id_dfg_area"),
+    // The three boxes are one field: crispy wraps them in a single fieldset.
+    fieldset: document.querySelector("fieldset"),
     subjectStep: document.getElementById("div_id_field_of_science"),
   };
 }

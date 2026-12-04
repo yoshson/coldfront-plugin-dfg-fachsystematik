@@ -35,21 +35,38 @@ Scientific Discipline (Wissenschaftsbereich)      e.g.  2 Life Sciences
         └── Subject (Fach)                               213-01 Systematics and Morphology (Zoology)
 ```
 
-### The three-step selection
+### The three-level selection
 
 ColdFront's built-in field of science dropdown is a flat list of all
 `FieldOfScience` rows. The plugin replaces the selection field in the
-project creation and update forms with a **guided selection in three steps**,
-each a select2 dropdown: picking an option reveals the next step.
+project creation and update forms with **three select2 dropdowns that narrow
+each other**, all visible at once:
 
 ```
-1  Scientific discipline   →  2  Subject area        →  3  Subject (Fach)
-   4 Wissenschaftsbereiche     14 Fachgebiete           214 Fächer,
-                                                        grouped by
-                                                        Fachkollegium
+1  Scientific discipline     2  Subject area          3  Subject (Fach)
+   4 Wissenschaftsbereiche      14 Fachgebiete           214 Fächer,
+                                                         grouped by
+                                                         Fachkollegium
 ```
 
-The last step is the actual field of science: **searchable and grouped by
+The boxes are one `<fieldset>` named by its `<legend>` (*Field of Science
+(DFG Fachsystematik)*), and they are not a wizard: none of them is hidden,
+revealed or disabled. What changes is their *content* — a selection narrows
+the options of the other boxes, and because the DFG hierarchy is a tree, a
+lower box also answers for the ones above it:
+
+| you pick                    | discipline box     | subject area box        | subject box                                  |
+| --------------------------- | ------------------ | ----------------------- | -------------------------------------------- |
+| discipline *1*              | all 4, unchanging  | the areas of *1*        | the subjects of *1*, grouped by review board  |
+| subject area *21 Biology*   | back-filled to *2* | the areas of *2*        | the subjects of *21*                         |
+| subject *213-01 Zoology*    | back-filled to *2* | back-filled to *21*     | the subjects of *21*                         |
+
+Clearing a box widens the boxes below it again, and the discipline box is
+never narrowed, so it is always the way into another part of the tree. Two
+boxes can therefore never contradict each other, and a project can be
+classified by jumping straight to the subject.
+
+The third box is the actual field of science: **searchable and grouped by
 review board (Fachkollegium)** via `<optgroup>` headers:
 
 ```
@@ -63,16 +80,17 @@ review board (Fachkollegium)** via `<optgroup>` headers:
 
 Both the English and the German names of every level are searchable, so a
 German-speaking PI finds "Ur- und Frühgeschichte" as easily as an
-English-speaking one finds "Prehistory". Steps 1 and 2 are **filters only**:
-they are not submitted, not validated against the saved value and not stored
-— whatever they show, only the subject is saved, on the project's native
-`Project.field_of_science` foreign key. Editing a project starts at its
-discipline and subject area.
+English-speaking one finds "Prehistory". The first two boxes are **filters
+only**: they are not submitted, not validated against the saved value and not
+stored — whatever they show, only the subject is saved, on the project's
+native `Project.field_of_science` foreign key. Editing a project shows all
+three boxes already narrowed around its subject.
 
-The cascade is progressive enhancement. Without JavaScript all three
-controls render fully populated, so the flat, searchable subject dropdown
-keeps working on its own (and if a saved value is rejected, the whole
-cascade is shown unfiltered so the error message stays visible).
+The narrowing is progressive enhancement. Without JavaScript all three
+controls render fully populated — the nothing-selected state — so the flat,
+searchable subject dropdown keeps working on its own (and if a saved value is
+rejected, all three boxes are shown unfiltered so the error message stays
+visible).
 `static/dfg_fachsystematik/dfg_cascade.js` does the narrowing; the hierarchy
 travels with the page as a JSON blob embedded next to the subject select, so
 there are no AJAX endpoints and no extra views. The script tag is rendered
@@ -119,14 +137,20 @@ class MyProfileForm(DfgCascadeFormMixin, forms.Form):
 ```
 
 The mixin swaps `field_of_science` for `DfgFieldOfScienceChoiceField`
-(grouped by review board, bilingual labels, select2) and inserts the two
-steps as `dfg_discipline` and `dfg_area` right in front of it. Your own
+(grouped by review board, bilingual labels, select2) with a widget that
+renders the two filter boxes itself. So the whole selection stays **one form
+field** — `field_of_science` is the only thing validated, submitted and
+stored, and `dfg_discipline`/`dfg_area` are not form fields at all. Your own
 `required`/`disabled` (and, if you declared a `DfgFieldOfScienceChoiceField`,
-its `label`/`help_text`) are kept; the `label`, `help_text`, ordering and the
-embedded hierarchy JSON come from the plugin. The form must be rendered by
-crispy (or any renderer that outputs `div_id_<field>` wrappers) and the form
-must contain all three fields for the script to take over — otherwise the
-plain full dropdown is shown, which is also what happens without JavaScript.
+its `label`/`help_text`) are kept; the `label`, `help_text` and the embedded
+hierarchy JSON come from the plugin.
+
+That single field is also what lets crispy draw the group: the widget declares
+`use_fieldset`, so `{{ form|crispy }}` wraps the three boxes in one
+`<fieldset>` whose `<legend>` is the field's label, and each box carries its
+own `<label>`. The form must be rendered by crispy (bootstrap5 pack); without
+JavaScript the boxes are simply the complete lists, which is the
+nothing-selected state.
 
 The field alone, without the steps, is still available:
 
@@ -218,7 +242,7 @@ descriptions in the admin are reverted on the next import.
 | Setting | Default | Description |
 | --- | --- | --- |
 | `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM` | `True` | Automatically integrate with ColdFront: replace the field of science selection in the project create/update forms with the DFG selector, add it to the project admin change form, and swap in the DFG-aware `FieldOfScience` admin. Set to `False` if you want to wire things up yourself (use `coldfront_plugin_dfg_fachsystematik.forms.DfgCascadeFormMixin` and `admin.DfgFieldOfScienceAdmin`) or use the plugin purely as a data importer. |
-| `DFG_FACHSYSTEMATIK_CASCADE` | `True` | Offer the three-step selection (discipline → subject area → subject) in front of the subject dropdown. Set to `False` to keep a single flat, searchable select2 dropdown over the 214 subjects; the saved value is the same either way. Requires `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM`. |
+| `DFG_FACHSYSTEMATIK_CASCADE` | `True` | Offer the three mutually narrowing dropdowns (discipline, subject area, subject) in front of the subject field. Set to `False` to keep a single flat, searchable select2 dropdown over the 214 subjects; the saved value is the same either way. Requires `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM`. |
 
 ## Notes on the built-in field of science data
 
@@ -266,7 +290,7 @@ kept in place and selectable by the importer.
 
 On the project change page, the field of science is shown with the same
 grouped DFG subject selector as the front-end forms, but **without the two
-filter steps** — staff pick a subject directly. Without this, ColdFront 1.1.x
+filter boxes** — staff pick a subject directly. Without this, ColdFront 1.1.x
 omits `field_of_science` from its hardcoded admin change-form fields, so a
 subject could not be seen or corrected in the admin. (Without select2 being
 initialized on admin pages, the dropdown degrades to a plain, still-grouped
@@ -280,20 +304,21 @@ its forms select *all* `FieldOfScience` rows. At application startup
 
 1. replaces `ProjectCreateView.form_class` with
    `ProjectCreationFormWithDfgFieldOfScience`, which swaps `field_of_science`
-   for the DFG selector and inserts the two filter steps in front of it,
+   for the DFG selector (whose widget renders the two filter boxes, so the
+   whole selection is one `<fieldset>`),
 2. wraps `ProjectUpdateView.get_form` to apply the same transformation to the
    generated update form (a no-op if it has no `field_of_science` field, so a
    customized `PROJECT_UPDATE_FIELDS` is respected), and
 3. extends `ProjectAdmin` so the project admin change form shows
    `field_of_science` (omitted by ColdFront 1.1.x's `fields_change` tuple)
    with the same grouped selector, via the `formfield_for_foreignkey` hook.
-   The admin deliberately gets no steps: staff pick a subject directly.
+   The admin deliberately gets no filter boxes: staff pick a subject directly.
 
-The three-step wiring is a mixin plus one function in `forms.py`
+The three-box wiring is a mixin plus one function in `forms.py`
 (`DfgCascadeFormMixin`, `apply_dfg_field_of_science`), the subject widget's
 template (`templates/dfg_fachsystematik/widgets/dfg_subject_select.html`,
-which also embeds the hierarchy JSON) and one static file
-(`static/dfg_fachsystematik/dfg_cascade.js`). Run `collectstatic` when
+which renders the filter boxes and embeds the hierarchy JSON) and one static
+file (`static/dfg_fachsystematik/dfg_cascade.js`). Run `collectstatic` when
 deploying, as with any app static file.
 
 The selection is saved by ColdFront's own ModelForm machinery on the
@@ -333,10 +358,11 @@ $ npm test
 
 select2 emits `change` with jQuery's `trigger()`, which reaches jQuery
 handlers but never `addEventListener` listeners; binding the cascade natively
-therefore left the second and third steps hidden forever. The tests drive
-that same path, so they fail if the steps stop advancing when a value is
-chosen. They also cover restoring an existing project's three steps, the
-`is-invalid` fallback after a rejected save, and the no-jQuery / malformed
+therefore left the other boxes untouched when a value was chosen. The tests
+drive that same path, so they fail if a selection stops narrowing the other
+boxes. They also cover the back-filling from area and subject, the widening
+when a box is cleared, restoring an existing project, the `is-invalid`
+fallback after a rejected save, and the no-select2 / no-jQuery / malformed
 hierarchy fallbacks.
 
 jQuery and select2 are evaluated inside the jsdom window (not imported into

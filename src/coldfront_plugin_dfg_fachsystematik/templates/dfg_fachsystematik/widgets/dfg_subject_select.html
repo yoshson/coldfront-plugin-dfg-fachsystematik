@@ -1,12 +1,28 @@
 {% load static %}
 {% comment %}
-  The subject <select> (grouped by review board) plus everything
-  ``dfg_cascade.js`` needs: the DFG hierarchy as JSON, and the script itself.
+  The whole DFG selection: the two filter boxes, the subject <select> (grouped
+  by review board), the hierarchy as JSON, and the script.
 
-  Order matters: the script is deferred, so it runs after the whole document,
-  including the two filter steps rendered after this widget by crispy.
+  All three boxes are rendered in full by the server; the script only narrows
+  their options. They are one form field, so crispy wraps this template in a
+  single <fieldset> whose <legend> is the field's label — the boxes carry their
+  own labels instead of being separate fields.
+
+  The script is deferred, so it runs once the document is complete.
   ``json_script`` escapes ``</script>`` sequences inside the data.
 {% endcomment %}
-{% include "django/forms/widgets/select.html" %}
+{% for step in dfg_steps %}
+  <div class="mb-3">
+    <label class="form-label" for="{{ step.id }}">{{ step.label }}</label>
+    <select name="{{ step.name }}" id="{{ step.id }}" class="form-select"
+            data-placeholder="{{ step.placeholder }}">
+      {% for value, label in step.options %}<option value="{{ value }}"{% if value == step.selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+{% endfor %}
+<div class="mb-3">
+  <label class="form-label" for="{{ widget.attrs.id }}">{{ dfg_subject_label }}</label>
+  {% include "django/forms/widgets/select.html" %}
+</div>
 {{ dfg_tree|json_script:dfg_tree_id }}
 <script src="{% static 'dfg_fachsystematik/dfg_cascade.js' %}" defer></script>

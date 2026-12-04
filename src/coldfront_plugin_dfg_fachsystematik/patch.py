@@ -6,8 +6,8 @@ modifying the field of science selection, and the core forms select *all*
 application startup:
 
 - ``ProjectCreateView.form_class`` is replaced with a subclass whose
-  ``field_of_science`` field is the DFG selector (with the two filter steps
-  in front of it unless ``DFG_FACHSYSTEMATIK_CASCADE`` is off),
+  ``field_of_science`` field is the DFG selector (whose widget renders the
+  two filter boxes as well, unless ``DFG_FACHSYSTEMATIK_CASCADE`` is off),
 - ``ProjectUpdateView.get_form`` is wrapped to apply the same selector to the
   generated update form (only if it actually contains a
   ``field_of_science`` field, i.e. ``PROJECT_UPDATE_FIELDS`` is respected),

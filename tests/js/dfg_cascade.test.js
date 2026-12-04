@@ -3,11 +3,14 @@
  * against a page that carries select2 on the steps like ColdFront's bundle
  * does.
  *
+ * The three boxes are always visible and always enabled: they narrow each
+ * other's options instead of revealing each other. A choice further down
+ * back-fills the boxes above it, so no combination can contradict itself.
+ *
  * Why select2 matters: select2 hides the native <select> and emits the
  * "change" event with jQuery's trigger(), which only reaches jQuery handlers
- * and inline on* properties — never addEventListener() listeners. Binding the
- * cascade with addEventListener therefore left steps 2 and 3 hidden forever.
- * The tests drive the same path: jQuery-triggered changes on the steps.
+ * and inline on* properties — never addEventListener() listeners. The tests
+ * drive the same path: jQuery-triggered changes on the boxes.
  */
 
 import assert from "node:assert/strict";
@@ -37,56 +40,59 @@ describe("dfg cascade script", () => {
     assert.deepEqual(takePageErrors(), []);
   });
 
-  test("starts with only the discipline step showing", async () => {
+  test("renders all three boxes at once, unfiltered and enabled", async () => {
     const page = await renderCascade();
 
-    assert.ok(page.$(page.discipline).data("select2"), "select2 on step 1");
-    assert.equal(page.disciplineStep.hidden, false);
-    assert.equal(page.areaStep.hidden, true);
-    assert.equal(page.subjectStep.hidden, true);
-    assert.equal(page.subject.disabled, true);
+    assert.ok(page.fieldset, "the three boxes are one group");
+    assert.equal(page.fieldset.hidden, false);
+    for (const box of [page.discipline, page.area, page.subject]) {
+      assert.equal(box.hidden, false);
+      assert.equal(box.disabled, false);
+    }
+    assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
+    assert.deepEqual(values(page.subject), ["", "101", "102", "111", "201"]);
+    assert.deepEqual(groups(page.subject), reviewBoards);
+    assert.ok(page.$(page.discipline).data("select2"), "select2 on the discipline");
+    assert.ok(page.$(page.area).data("select2"), "select2 on the subject area");
+    assert.ok(page.$(page.subject).data("select2"), "select2 on the subject");
   });
 
-  test("a discipline picked through select2 reveals and fills the areas", async () => {
+  test("a discipline narrows the areas and the subjects", async () => {
     const page = await renderCascade();
 
     pick(page, page.discipline, "1");
 
-    assert.equal(page.areaStep.hidden, false);
     assert.deepEqual(values(page.area), ["", "11", "12"]);
-    assert.ok(page.$(page.area).data("select2"), "select2 re-initialised on step 2");
-    // The subject still waits for an area.
-    assert.equal(page.subjectStep.hidden, true);
-    assert.equal(page.subject.disabled, true);
+    assert.deepEqual(values(page.subject), ["", "101", "102", "111"]);
+    assert.deepEqual(groups(page.subject), reviewBoards.slice(0, 2));
   });
 
-  test("an area picked through select2 reveals its subjects, grouped by review board", async () => {
-    const page = await renderCascade();
-    pick(page, page.discipline, "1");
-
-    pick(page, page.area, "11");
-
-    assert.equal(page.subjectStep.hidden, false);
-    assert.equal(page.subject.disabled, false);
-    assert.deepEqual(values(page.subject), ["", "101", "102"]);
-    assert.deepEqual(groups(page.subject), ["111 Ancient Cultures"]);
-    assert.ok(
-      page.$(page.subject).data("select2"),
-      "select2 re-initialised on step 3"
-    );
-  });
-
-  test("a native change event advances the cascade as well", async () => {
+  test("a subject area narrows the subjects and back-fills its discipline", async () => {
     const page = await renderCascade();
 
-    page.discipline.value = "2";
-    page.discipline.dispatchEvent(new page.window.Event("change"));
+    pick(page, page.area, "21");
 
-    assert.equal(page.areaStep.hidden, false);
+    assert.equal(page.discipline.value, "2");
+    // The area list follows the discipline that was just back-filled.
     assert.deepEqual(values(page.area), ["", "21"]);
+    assert.deepEqual(values(page.subject), ["", "201"]);
+    assert.deepEqual(groups(page.subject), ["201 Biology"]);
   });
 
-  test("switching the discipline re-filters the areas and resets the subject", async () => {
+  test("a subject back-fills its area and discipline", async () => {
+    const page = await renderCascade();
+
+    pick(page, page.subject, "101");
+
+    assert.equal(page.area.value, "11");
+    assert.equal(page.discipline.value, "1");
+    assert.deepEqual(values(page.area), ["", "11", "12"]);
+    // The subject list now follows the area it was narrowed by.
+    assert.deepEqual(values(page.subject), ["", "101", "102"]);
+    assert.equal(page.subject.value, "101");
+  });
+
+  test("picking another discipline drops a subject from the old one", async () => {
     const page = await renderCascade();
     pick(page, page.discipline, "1");
     pick(page, page.area, "11");
@@ -94,14 +100,45 @@ describe("dfg cascade script", () => {
 
     pick(page, page.discipline, "2");
 
-    assert.deepEqual(values(page.area), ["", "21"]);
     assert.equal(page.area.value, "");
-    assert.deepEqual(values(page.subject), [""]);
-    assert.equal(page.subjectStep.hidden, true);
-    assert.equal(page.subject.disabled, true);
+    assert.equal(page.subject.value, "");
+    assert.deepEqual(values(page.area), ["", "21"]);
+    assert.deepEqual(values(page.subject), ["", "201"]);
   });
 
-  test("keeps working across repeated discipline changes", async () => {
+  test("clearing a box widens the boxes below it again", async () => {
+    const page = await renderCascade();
+    pick(page, page.discipline, "1");
+    pick(page, page.area, "11");
+    assert.deepEqual(values(page.subject), ["", "101", "102"]);
+
+    pick(page, page.area, "");
+
+    assert.deepEqual(values(page.subject), ["", "101", "102", "111"]);
+  });
+
+  test("a native change event narrows as well", async () => {
+    const page = await renderCascade();
+
+    page.discipline.value = "2";
+    page.discipline.dispatchEvent(new page.window.Event("change"));
+
+    assert.deepEqual(values(page.area), ["", "21"]);
+    assert.deepEqual(values(page.subject), ["", "201"]);
+  });
+
+  test("keeps select2 on the box the user is working in", async () => {
+    const page = await renderCascade();
+    const instance = page.$(page.area).data("select2");
+
+    pick(page, page.area, "21");
+
+    // Narrowing the area list must not destroy and re-create its select2,
+    // which would drop the search input and the focus.
+    assert.equal(page.$(page.area).data("select2"), instance);
+  });
+
+  test("keeps working across repeated changes", async () => {
     const page = await renderCascade();
 
     for (const [discipline, areas] of [
@@ -112,46 +149,33 @@ describe("dfg cascade script", () => {
       pick(page, page.discipline, discipline);
 
       assert.deepEqual(values(page.area), areas);
-      assert.ok(page.$(page.area).data("select2"), `select2 after ${discipline}`);
 
       pick(page, page.area, areas[1]);
 
       assert.deepEqual(values(page.subject), ["", ...subjectsOf(areas[1])]);
-      assert.ok(
-        page.$(page.subject).data("select2"),
-        `subject after ${discipline}`
-      );
       pick(page, page.subject, subjectsOf(areas[1])[0]);
       assert.equal(page.subject.value, subjectsOf(areas[1])[0]);
+      assert.ok(page.$(page.subject).data("select2"), `subject after ${discipline}`);
     }
   });
 
-  test("restores all three steps of an existing project", async () => {
+  test("restores an existing project and narrows around its subject", async () => {
     const page = await renderCascade({ selected: "101" });
 
     assert.equal(page.discipline.value, "1");
     assert.equal(page.area.value, "11");
     assert.equal(page.subject.value, "101");
-    assert.equal(page.areaStep.hidden, false);
-    assert.equal(page.subjectStep.hidden, false);
-    assert.equal(page.subject.disabled, false);
     assert.deepEqual(values(page.area), ["", "11", "12"]);
-    assert.ok(page.$(page.discipline).data("select2"), "select2 on step 1");
-    assert.ok(page.$(page.area).data("select2"), "select2 on the area step");
-    assert.ok(
-      page.$(page.subject).data("select2"),
-      "select2 on the subject step"
-    );
+    assert.deepEqual(values(page.subject), ["", "101", "102"]);
+    assert.deepEqual(groups(page.subject), ["111 Ancient Cultures"]);
   });
 
-  test("shows every step unfiltered when the server rejected the subject", async () => {
+  test("shows every option when the server rejected the subject", async () => {
     const page = await renderCascade({ invalidSubject: true });
 
-    assert.equal(page.areaStep.hidden, false);
-    assert.equal(page.subjectStep.hidden, false);
-    assert.equal(page.subject.disabled, false);
+    assert.equal(page.fieldset.hidden, false);
     // Nothing is narrowed, so the subject the error message is about stays
-    // selectable and the two steps keep working as filters from here on.
+    // selectable and the boxes keep narrowing each other from here on.
     assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
     assert.deepEqual(groups(page.subject), reviewBoards);
     assert.ok(page.$(page.discipline).data("select2"));
@@ -162,8 +186,6 @@ describe("dfg cascade script", () => {
   test("leaves the plain selects alone when the page has no select2", async () => {
     const page = await renderCascade({ select2: false });
 
-    assert.equal(page.areaStep.hidden, false);
-    assert.equal(page.subjectStep.hidden, false);
     assert.equal(page.subject.disabled, false);
     assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
     assert.deepEqual(groups(page.subject), reviewBoards);
@@ -172,14 +194,12 @@ describe("dfg cascade script", () => {
   test("leaves the plain selects alone when jQuery is missing", async () => {
     const page = await renderCascade({ jquery: false });
 
-    assert.equal(page.areaStep.hidden, false);
     assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
   });
 
   test("keeps the server-rendered markup when the hierarchy is malformed", async () => {
     const page = await renderCascade({ tree: "{not json" });
 
-    assert.equal(page.areaStep.hidden, false);
     assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
     assert.deepEqual(groups(page.subject), reviewBoards);
   });
@@ -188,7 +208,6 @@ describe("dfg cascade script", () => {
     const page = await renderCascade({ tree: null });
 
     assert.equal(page.tree, null);
-    assert.equal(page.areaStep.hidden, false);
     assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
   });
 });

@@ -1,5 +1,5 @@
 """Form integration: turns ColdFront's field of science selection into a
-three-step DFG Fachsystematik subject selector.
+three-box DFG Fachsystematik subject selector.
 
 The selection is stored on the core ``Project.field_of_science`` foreign key;
 this module only changes *how* the subject is picked:
@@ -8,16 +8,21 @@ this module only changes *how* the subject is picked:
 2. subject area (Fachgebiet, 14 options),
 3. subject (Fach, 214 options, grouped by review board/Fachkollegium).
 
-Steps 1 and 2 are UI-only filters: ``dfg_discipline`` and ``dfg_area`` are
-never validated against the saved value and never stored. The subject remains
-the single submitted field, so the saved value is a plain ``FieldOfScience``
-primary key as before.
+Steps 1 and 2 are UI-only filters: the ``dfg_discipline`` and ``dfg_area``
+boxes are not form fields at all, so they are never validated against the saved
+value and never stored. The subject remains the single submitted field, so the
+saved value is a plain ``FieldOfScience`` primary key as before.
 
-Without JavaScript every control renders fully populated, i.e. the flat,
-searchable subject dropdown keeps working on its own; ``dfg_cascade.js``
-narrows each step, reveals the next one and filters the subject options. The
-hierarchy travels with the page as a JSON blob embedded by the subject widget
-— no AJAX endpoints, no extra views.
+All three boxes render at once and are always enabled, for every visitor:
+without JavaScript they are simply the complete lists, i.e. the
+nothing-selected state, and the flat, searchable subject dropdown keeps
+working on its own. ``dfg_cascade.js`` then narrows each box's options by the
+selections made in the others. The hierarchy travels with the page as a JSON
+blob embedded by the subject widget — no AJAX endpoints, no extra views.
+
+The three boxes are one form field, so crispy can wrap them in a single
+``<fieldset>`` whose ``<legend>`` is the field's label: the widget template
+renders the two filter boxes itself and declares ``use_fieldset``.
 
 Set ``DFG_FACHSYSTEMATIK_CASCADE = False`` to keep a single flat select2
 dropdown instead.
@@ -33,14 +38,8 @@ from django.conf import settings
 #: DOM id of the JSON blob carrying the hierarchy to ``dfg_cascade.js``.
 DFG_CASCADE_TREE_ID = "dfg-fachsystematik-tree"
 
-#: Fields the cascade inserts, in the order they are shown.
-CASCADE_FIELD_ORDER = [
-    "title",
-    "description",
-    "dfg_discipline",
-    "dfg_area",
-    "field_of_science",
-]
+#: Label of the third box; the field's own label is the fieldset legend.
+SUBJECT_STEP_LABEL = "Subject (Fach)"
 
 
 def board_group_label(dfg_subject):
@@ -80,7 +79,7 @@ def _number_key(number):
 
 
 def dfg_cascade_tree(queryset=None):
-    """The DFG hierarchy as JSON-serialisable data for the three steps.
+    """The DFG hierarchy as JSON-serialisable data for the three boxes.
 
     Args:
         queryset: iterable of ``FieldOfScience`` rows with ``dfg_subject``;
@@ -130,52 +129,35 @@ def dfg_cascade_tree(queryset=None):
 
 
 class DfgSubjectSelectWidget(forms.Select):
-    """The subject dropdown, plus the hierarchy and script for the cascade.
+    """The whole DFG selection: two filter boxes, the subject, the hierarchy.
 
-    The widget renders ``django/forms/widgets/select.html`` unchanged and
-    additionally embeds the hierarchy via ``json_script`` (which escapes
-    ``</script>`` properly) and loads ``dfg_cascade.js``. The script tag sits
-    in the widget template rather than in ``Media`` because ColdFront renders
-    its forms with the crispy ``|crispy`` filter, which does not emit
-    ``form.media``.
+    The widget renders the two filter boxes and ``django/forms/widgets/
+    select.html`` for the subject, embeds the hierarchy via ``json_script``
+    (which escapes ``</script>`` properly) and loads ``dfg_cascade.js``. The
+    script tag sits in the widget template rather than in ``Media`` because
+    ColdFront renders its forms with the crispy ``|crispy`` filter, which does
+    not emit ``form.media``.
+
+    ``use_fieldset`` makes crispy wrap all three boxes in one ``<fieldset>``
+    with the field's label as its ``<legend>``; the boxes are not separate form
+    fields, which is also why the filters are never validated or submitted.
     """
 
     template_name = "dfg_fachsystematik/widgets/dfg_subject_select.html"
+    use_fieldset = True
 
-    def __init__(self, attrs=None, choices=(), *, tree=None):
+    def __init__(self, attrs=None, choices=(), *, tree=None, steps=()):
         super().__init__(attrs, choices)
         self.tree = tree if tree is not None else {}
+        self.steps = list(steps)
 
     def get_context(self, name, value, attrs):
         context = super().get_context(name, value, attrs)
         context["dfg_tree"] = self.tree
         context["dfg_tree_id"] = DFG_CASCADE_TREE_ID
+        context["dfg_steps"] = self.steps
+        context["dfg_subject_label"] = SUBJECT_STEP_LABEL
         return context
-
-
-class DfgCascadeStepField(forms.ChoiceField):
-    """One UI-only filter step in front of the subject select.
-
-    ``required=False`` and never inspected by ColdFront's views: the submitted
-    value only narrows the subject list in the browser, so no new validation
-    rules and no new form contract. ``data-dfg-step`` lets ``dfg_cascade.js``
-    wire the steps without depending on field names.
-    """
-
-    def __init__(self, *, step, choices, label, placeholder, **kwargs):
-        kwargs.setdefault("required", False)
-        kwargs.setdefault("label", label)
-        kwargs.setdefault(
-            "widget",
-            forms.Select(
-                attrs={
-                    "class": "dfg-select",
-                    "data-dfg-step": step,
-                    "data-placeholder": placeholder,
-                }
-            ),
-        )
-        super().__init__(choices=choices, **kwargs)
 
 
 class DfgFieldOfScienceChoiceField(forms.ModelChoiceField):
@@ -235,44 +217,46 @@ class DfgFieldOfScienceChoiceField(forms.ModelChoiceField):
         return subject_option_label(obj)
 
 
-def dfg_cascade_step_fields(tree):
-    """The two filter fields, all options present for the no-JS fallback."""
-    return {
-        "dfg_discipline": DfgCascadeStepField(
-            step="discipline",
-            label="Scientific discipline (Wissenschaftsbereich)",
-            placeholder="Select a scientific discipline",
-            choices=[("", "")]
-            + [
-                (
-                    entry["number"],
-                    bilingual_label(
-                        entry["number"], entry["name_en"], entry["name_de"]
-                    ),
-                )
-                for entry in tree["disciplines"]
-            ],
-        ),
-        "dfg_area": DfgCascadeStepField(
-            step="area",
-            label="Subject area (Fachgebiet)",
-            placeholder="Select a subject area",
-            choices=[("", "")]
-            + [
-                (
-                    entry["number"],
-                    bilingual_label(
-                        entry["number"], entry["name_en"], entry["name_de"]
-                    ),
-                )
-                for entry in tree["areas"]
-            ],
-        ),
-    }
+def dfg_cascade_level_options(entries):
+    """One ``<option>`` per hierarchy level, bilingual and with an empty one."""
+    return [("", "")] + [
+        (
+            entry["number"],
+            bilingual_label(entry["number"], entry["name_en"], entry["name_de"]),
+        )
+        for entry in entries
+    ]
+
+
+def dfg_cascade_steps(tree, *, discipline="", area=""):
+    """The two filter boxes the widget template renders, as plain data.
+
+    All options are always present — that is the no-JavaScript fallback; the
+    script narrows them in the browser. ``selected`` carries the state of an
+    existing project so the boxes also render correctly without JavaScript.
+    """
+    return [
+        {
+            "name": "dfg_discipline",
+            "id": "id_dfg_discipline",
+            "label": "Scientific discipline (Wissenschaftsbereich)",
+            "placeholder": "Select a scientific discipline",
+            "selected": str(discipline or ""),
+            "options": dfg_cascade_level_options(tree["disciplines"]),
+        },
+        {
+            "name": "dfg_area",
+            "id": "id_dfg_area",
+            "label": "Subject area (Fachgebiet)",
+            "placeholder": "Select a subject area",
+            "selected": str(area or ""),
+            "options": dfg_cascade_level_options(tree["areas"]),
+        },
+    ]
 
 
 def cascade_enabled():
-    """Whether the three-step selection is active (see README, Settings)."""
+    """Whether the three-box selection is active (see README, Settings)."""
     return bool(getattr(settings, "DFG_FACHSYSTEMATIK_CASCADE", True))
 
 
@@ -296,11 +280,12 @@ def apply_dfg_field_of_science(form):
     """Use the DFG subject selector in ``form``, with the cascade if enabled.
 
     Replaces the form's ``field_of_science`` field (a no-op for forms without
-    one, e.g. a customized ``PROJECT_UPDATE_FIELDS``), and inserts the two
-    filter steps in front of it. Existing values survive: ``field_of_science``
-    validates against the same queryset, and the step selections are prefilled
-    server-side from the form's initial subject so they also render correctly
-    without JavaScript.
+    one, e.g. a customized ``PROJECT_UPDATE_FIELDS``). With the cascade enabled
+    the replacement widget renders the two filter boxes as well, so the whole
+    selection is one field — and one ``<fieldset>``. Existing values survive:
+    ``field_of_science`` validates against the same queryset, and the filters
+    are prefilled server-side from the form's initial subject so they also
+    render correctly without JavaScript.
     """
     if "field_of_science" not in form.fields:
         return
@@ -314,10 +299,6 @@ def apply_dfg_field_of_science(form):
         return
 
     tree = dfg_cascade_tree()
-    form.fields["field_of_science"] = DfgFieldOfScienceChoiceField(
-        widget=DfgSubjectSelectWidget(tree=tree),
-        **_replacement_kwargs(existing),
-    )
 
     # model_to_dict stores the foreign key's primary key, but a caller may
     # pass the FieldOfScience instance as initial instead.
@@ -329,20 +310,19 @@ def apply_dfg_field_of_science(form):
         "",
     )
 
-    steps = dfg_cascade_step_fields(tree)
-    steps["dfg_discipline"].initial = discipline_number
-    steps["dfg_area"].initial = area_number
-    form.fields.update(steps)
-
-    # Step order first, then everything else in its original order.
-    ordered = [name for name in CASCADE_FIELD_ORDER if name in form.fields]
-    form.order_fields(
-        ordered + [name for name in form.fields if name not in CASCADE_FIELD_ORDER]
+    form.fields["field_of_science"] = DfgFieldOfScienceChoiceField(
+        widget=DfgSubjectSelectWidget(
+            tree=tree,
+            steps=dfg_cascade_steps(
+                tree, discipline=discipline_number, area=area_number
+            ),
+        ),
+        **_replacement_kwargs(existing),
     )
 
 
 class DfgCascadeFormMixin:
-    """Adds the DFG subject selector and its two filter steps to a form."""
+    """Turns a form's ``field_of_science`` into the DFG subject selector."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -353,4 +333,4 @@ class DfgCascadeFormMixin:
 class ProjectCreationFormWithDfgFieldOfScience(
     DfgCascadeFormMixin, ProjectCreationForm
 ):
-    """ColdFront's project creation form with the three-step DFG selection."""
+    """ColdFront's project creation form with the DFG subject selection."""
