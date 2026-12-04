@@ -179,7 +179,12 @@
       subject.disabled = subjectWrapper.hidden;
     }
 
-    discipline.addEventListener("change", function () {
+    // Bound with jQuery, not addEventListener: select2 emits the change with
+    // jQuery's trigger(), which runs jQuery handlers and the inline on* DOM
+    // property but never addEventListener listeners. A native listener would
+    // therefore never fire once select2 sits on top of the select, and the
+    // second and third steps would never appear.
+    $(discipline).on("change", function () {
       rebuildAreas(discipline.value);
       rebuildSubjects("");
       showSteps();
@@ -194,7 +199,7 @@
       }
     });
 
-    area.addEventListener("change", function () {
+    $(area).on("change", function () {
       rebuildSubjects(area.value);
       showSteps();
       refresh(subject, {});
