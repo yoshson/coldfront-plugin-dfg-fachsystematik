@@ -144,6 +144,17 @@ class TestFormWiring:
         assert 'id="id_field_of_science_discipline"' in html
         assert 'id="id_field_of_science_area"' in html
 
+    def test_the_filter_boxes_carry_no_name(self):
+        """Not submitted is literal: without a name attribute the boxes are
+        pure UI — a form POST cannot even contain their values."""
+        form = ProjectCreationFormWithDfgFieldOfScience()
+        html = str(form["field_of_science"])
+
+        for filter_id in ("discipline", "area"):
+            select = html[html.index(f'id="id_field_of_science_{filter_id}"') :]
+            select = select[: select.index("</select>")]
+            assert " name=" not in select
+
     def test_announces_the_instance_to_the_script(self):
         """The subject select's data attributes are what the script binds to:
         each one must point at an element the widget actually rendered."""

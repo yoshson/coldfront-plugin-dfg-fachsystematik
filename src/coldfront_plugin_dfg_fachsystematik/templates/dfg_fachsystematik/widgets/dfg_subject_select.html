@@ -18,13 +18,20 @@
   subject select's own id — which is what lets a prefixed form have its own
   cascade and two of them share a page.
 
+  The filter boxes carry no name, so nothing of them is submitted; the subject
+  select alone is the form field, and its data-dfg-* attributes are what tie
+  the three boxes and the hierarchy payload together for the script — which is
+  why nothing of the cascade is rendered when the widget has no id (e.g. a
+  form with auto_id turned off): the flat, still searchable subject dropdown
+  remains.
+
   The script is deferred, so it runs once the document is complete.
   ``json_script`` escapes ``</script>`` sequences inside the data.
 {% endcomment %}
 {% for step in dfg_steps %}
   <div class="mb-3">
     <label class="form-label" for="{{ step.id }}">{{ step.label }}</label>
-    <select name="{{ step.name }}" id="{{ step.id }}" class="form-select"
+    <select id="{{ step.id }}" class="form-select"
             data-placeholder="{{ step.placeholder }}">
       {% for value, label in step.options %}<option value="{{ value }}"{% if value == step.selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>

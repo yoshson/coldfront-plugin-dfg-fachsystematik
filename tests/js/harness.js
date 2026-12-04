@@ -85,7 +85,7 @@ function instance({ subjectId, tree, selected = "", invalidSubject = false } = {
   return `<fieldset aria-describedby="${subjectId}_helptext">
     <div class="mb-3">
       <label for="${disciplineId}" class="form-label">Scientific discipline</label>
-      <select name="dfg_discipline" id="${disciplineId}" class="form-select"
+      <select id="${disciplineId}" class="form-select"
               data-placeholder="Select a scientific discipline">
         <option value=""></option>
         <option value="1">1 Humanities and Social Sciences</option>
@@ -94,7 +94,7 @@ function instance({ subjectId, tree, selected = "", invalidSubject = false } = {
     </div>
     <div class="mb-3">
       <label for="${areaId}" class="form-label">Subject area</label>
-      <select name="dfg_area" id="${areaId}" class="form-select"
+      <select id="${areaId}" class="form-select"
               data-placeholder="Select a subject area">
         <option value=""></option>
         <option value="11">11 Humanities</option>

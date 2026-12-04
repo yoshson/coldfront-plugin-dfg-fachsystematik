@@ -8,10 +8,10 @@ this module only changes *how* the subject is picked:
 2. subject area (Fachgebiet, 14 options),
 3. subject (Fach, 214 options, grouped by review board/Fachkollegium).
 
-Steps 1 and 2 are UI-only filters: they are not form fields at all, so they are
-never validated against the saved value and never stored. The subject remains
-the single submitted field, so the saved value is a plain ``FieldOfScience``
-primary key as before.
+Steps 1 and 2 are UI-only filters: they are not form fields at all — they
+carry no name, so they are not even submitted, never validated and never
+stored. The subject remains the single submitted field, so the saved value is
+a plain ``FieldOfScience`` primary key as before.
 
 All three boxes render at once and are always enabled, for every visitor:
 without JavaScript they are simply the complete lists, i.e. the
@@ -258,12 +258,12 @@ def dfg_cascade_steps(tree, *, discipline="", area=""):
     script narrows them in the browser. ``selected`` carries the state of an
     existing project so the boxes also render correctly without JavaScript.
     ``key`` is what the boxes' ids are derived from at render time, alongside
-    the data attributes that point the script at them.
+    the data attributes that point the script at them. The boxes carry no
+    name, so nothing of them is ever submitted.
     """
     return [
         {
             "key": "discipline",
-            "name": "dfg_discipline",
             "label": "Scientific discipline (Wissenschaftsbereich)",
             "placeholder": "Select a scientific discipline",
             "selected": str(discipline or ""),
@@ -271,7 +271,6 @@ def dfg_cascade_steps(tree, *, discipline="", area=""):
         },
         {
             "key": "area",
-            "name": "dfg_area",
             "label": "Subject area (Fachgebiet)",
             "placeholder": "Select a subject area",
             "selected": str(area or ""),

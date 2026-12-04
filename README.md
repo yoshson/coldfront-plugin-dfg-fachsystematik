@@ -81,10 +81,11 @@ review board (Fachkollegium)** via `<optgroup>` headers:
 Both the English and the German names of every level are searchable, so a
 German-speaking PI finds "Ur- und Frühgeschichte" as easily as an
 English-speaking one finds "Prehistory". The first two boxes are **filters
-only**: they are not submitted, not validated against the saved value and not
-stored — whatever they show, only the subject is saved, on the project's
-native `Project.field_of_science` foreign key. Editing a project shows all
-three boxes already narrowed around its subject.
+only**: they carry no `name` attribute, so they are not even submitted — not
+validated against the saved value and not stored — whatever they show, only
+the subject is saved, on the project's native `Project.field_of_science`
+foreign key. Editing a project shows all three boxes already narrowed around
+its subject.
 
 The narrowing is progressive enhancement. Without JavaScript all three
 controls render fully populated — the nothing-selected state — so the flat,
@@ -140,10 +141,10 @@ The mixin swaps `field_of_science` for `DfgFieldOfScienceChoiceField`
 (grouped by review board, bilingual labels, select2) with a widget that
 renders the two filter boxes itself. So the whole selection stays **one form
 field** — `field_of_science` is the only thing validated, submitted and
-stored, and `dfg_discipline`/`dfg_area` are not form fields at all. Your own
-`required`/`disabled` (and, if you declared a `DfgFieldOfScienceChoiceField`,
-its `label`/`help_text`) are kept; the `label`, `help_text` and the embedded
-hierarchy JSON come from the plugin.
+stored; the filter boxes carry no `name`, so a form POST cannot even contain
+their values. Your own `required`/`disabled` (and, if you declared a
+`DfgFieldOfScienceChoiceField`, its `label`/`help_text`) are kept; the
+`label`, `help_text` and the embedded hierarchy JSON come from the plugin.
 
 That single field is also what lets crispy draw the group: the widget declares
 `use_fieldset`, so `{{ form|crispy }}` wraps the three boxes in one
