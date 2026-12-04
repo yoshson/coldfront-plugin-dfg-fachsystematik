@@ -4,12 +4,23 @@ These tests drive ColdFront's real project create/update views with the
 Django test client, so they cover the whole patched stack: view → form →
 three-box selection → grouped select2 widget → validation → save on the core
 ``Project.field_of_science`` foreign key.
+
+``TestScriptContracts`` additionally pins the contracts between this
+server-rendered markup and ``dfg_cascade.js``: the jsdom suite runs the
+script against hand-written markup that resembles these pages, and these
+tests keep that resemblance honest, so a template-pack or widget change
+fails here instead of in a browser.
 """
+
+import json
+import re
 
 import pytest
 from coldfront.core.field_of_science.models import FieldOfScience
 from coldfront.core.project.models import Project, ProjectStatusChoice
 from django.urls import reverse
+
+from coldfront_plugin_dfg_fachsystematik.forms import dfg_cascade_tree
 
 pytestmark = pytest.mark.django_db
 
@@ -205,3 +216,67 @@ class TestProjectUpdateForm:
 
         project.refresh_from_db()
         assert project.field_of_science.dfg_subject.number == "111-01"
+
+
+def _data_attribute(html, name):
+    """The value of the subject select's ``data-dfg-*`` attribute."""
+    match = re.search(rf'{name}="([^"]+)"', html)
+    assert match, f"the subject select is missing its {name} attribute"
+    return match.group(1)
+
+
+def _payload_of(html):
+    """The hierarchy the page embedded, parsed."""
+    tree_id = _data_attribute(html, "data-dfg-tree")
+    opening_tag = f'<script id="{tree_id}" type="application/json">'
+    payload = html.split(opening_tag, 1)[1]
+    return json.loads(payload.split("</script>", 1)[0])
+
+
+class TestScriptContracts:
+    def test_the_data_attributes_point_at_the_boxes_and_the_payload(self, pi_client):
+        """The script resolves every element it needs through the subject
+        select's data attributes; each must name a rendered element of the
+        kind the script expects."""
+        html = pi_client.get(reverse("project-create")).content.decode()
+
+        for name in ("data-dfg-discipline", "data-dfg-area"):
+            assert f'<select id="{_data_attribute(html, name)}"' in html
+        assert (
+            f'<script id="{_data_attribute(html, "data-dfg-tree")}" '
+            'type="application/json">' in html
+        )
+
+    def test_the_payload_is_the_hierarchy_the_tree_builder_makes(self, pi_client):
+        html = pi_client.get(reverse("project-create")).content.decode()
+
+        assert _payload_of(html) == dfg_cascade_tree()
+
+    def test_a_rejected_subject_re_renders_with_nothing_selected(self, pi_client):
+        """The rejected value is not among the choices, so the re-render shows
+        nothing selected: the script's restore therefore leaves every box
+        unfiltered, with the error message visible. The data attributes must
+        survive the re-render, or the boxes would stop narrowing from here on.
+        """
+        response = pi_client.post(
+            reverse("project-create"),
+            data={
+                "title": "Rejected subject",
+                "description": "The form is re-rendered.",
+                "field_of_science": FieldOfScience.DEFAULT_PK,
+            },
+        )
+        assert response.status_code == 200
+        html = response.content.decode()
+
+        select = select_html(html, "id_field_of_science")
+        assert " selected" not in select
+        assert 'data-dfg-tree="id_field_of_science_tree"' in select
+
+    def test_the_cascade_is_announced_on_the_edit_form(self, pi_client, project):
+        html = pi_client.get(
+            reverse("project-update", args=[project.pk])
+        ).content.decode()
+
+        assert html.count('data-dfg-tree="id_field_of_science_tree"') == 1
+        assert _payload_of(html) == dfg_cascade_tree()

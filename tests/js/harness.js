@@ -248,6 +248,11 @@ export function values(select) {
   return Array.from(select.options, (option) => option.value);
 }
 
+/** What a box's select2 shows as its current selection. */
+export function select2Text(page, select) {
+  return page.$(select).parent().find(".select2-selection__rendered").text();
+}
+
 /** The labels of the review-board optgroups a step currently offers. */
 export function groups(select) {
   return Array.from(select.children)

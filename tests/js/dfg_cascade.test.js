@@ -22,6 +22,7 @@ import {
   groups,
   pick,
   renderCascade,
+  select2Text,
   takePageErrors,
   values,
 } from "./harness.js";
@@ -154,6 +155,19 @@ describe("dfg cascade script", () => {
     // Narrowing the area list must not destroy and re-create its select2,
     // which would drop the search input and the focus.
     assert.equal(page.$(page.area).data("select2"), instance);
+  });
+
+  test("the boxes a back-fill changed show their new value in select2", async () => {
+    const page = await renderCascade();
+
+    pick(page, page.subject, "101");
+
+    // A back-fill changes the DOM value of boxes the user did not touch;
+    // select2 only re-renders those because refresh pushes them through the
+    // namespaced change.select2 event. The DOM values alone prove nothing.
+    assert.equal(page.area.value, "11");
+    assert.equal(select2Text(page, page.area), "11 Humanities");
+    assert.equal(select2Text(page, page.discipline), "1 Humanities and Social Sciences");
   });
 
   test("keeps working across repeated changes", async () => {
