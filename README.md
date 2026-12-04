@@ -35,13 +35,22 @@ Scientific Discipline (Wissenschaftsbereich)      e.g.  2 Life Sciences
         └── Subject (Fach)                               213-01 Systematics and Morphology (Zoology)
 ```
 
-### Easing the selection in the frontend
+### The three-step selection
 
 ColdFront's built-in field of science dropdown is a flat list of all
 `FieldOfScience` rows. The plugin replaces the selection field in the
-project creation and update forms with a **searchable select2 dropdown whose
-options are the 214 DFG subjects, grouped by review board (Fachkollegium)**
-via `<optgroup>` headers:
+project creation and update forms with a **guided selection in three steps**,
+each a select2 dropdown: picking an option reveals the next step.
+
+```
+1  Scientific discipline   →  2  Subject area        →  3  Subject (Fach)
+   4 Wissenschaftsbereiche     14 Fachgebiete           214 Fächer,
+                                                        grouped by
+                                                        Fachkollegium
+```
+
+The last step is the actual field of science: **searchable and grouped by
+review board (Fachkollegium)** via `<optgroup>` headers:
 
 ```
 111 Ancient Cultures · Alte Kulturen
@@ -52,11 +61,27 @@ via `<optgroup>` headers:
     …
 ```
 
-Both the English and the German subject names are searchable, so a
+Both the English and the German names of every level are searchable, so a
 German-speaking PI finds "Ur- und Frühgeschichte" as easily as an
-English-speaking one finds "Prehistory". No custom JavaScript is needed:
-ColdFront already ships select2 and applies it to the widget class reused
-here.
+English-speaking one finds "Prehistory". Steps 1 and 2 are **filters only**:
+they are not submitted, not validated against the saved value and not stored
+— whatever they show, only the subject is saved, on the project's native
+`Project.field_of_science` foreign key. Editing a project starts at its
+discipline and subject area.
+
+The cascade is progressive enhancement. Without JavaScript all three
+controls render fully populated, so the flat, searchable subject dropdown
+keeps working on its own (and if a saved value is rejected, the whole
+cascade is shown unfiltered so the error message stays visible).
+`static/dfg_fachsystematik/dfg_cascade.js` does the narrowing; the hierarchy
+travels with the page as a JSON blob embedded next to the subject select, so
+there are no AJAX endpoints and no extra views. The script tag is rendered
+by the plugin's widget template rather than through `Media`, because
+ColdFront renders its forms with crispy's `|crispy` filter, which does not
+emit `form.media`.
+
+Prefer the plain single dropdown? Set
+`DFG_FACHSYSTEMATIK_CASCADE = False` (see [Settings](#settings)).
 
 The data ships with the plugin
 (`src/coldfront_plugin_dfg_fachsystematik/data/Fachsystematik_2024-2028.csv`)
@@ -82,9 +107,25 @@ The field builds its own queryset, optgroups and select2 attributes; all
 standard `ModelChoiceField` kwargs (`required`, `label`, `help_text`, …)
 work as usual. The saved value is a plain `FieldOfScience` primary key, so
 anything expecting ColdFront's native field-of-science foreign key works
-with it directly. Two things to keep in mind:
+with it directly. To get the three steps in your own form, mix in
+`DfgCascadeFormMixin` (or call `apply_dfg_field_of_science(form)` from a
+form's `__init__`) instead of declaring the field yourself:
+
+```python
+from coldfront_plugin_dfg_fachsystematik.forms import DfgCascadeFormMixin
+
+class MyAllocationForm(DfgCascadeFormMixin, forms.ModelForm):
+    class Meta:
+        model = Allocation
+        fields = ["field_of_science", "quantity"]
+```
+
+Three things to keep in mind:
 
 - The field is **single-choice**; a multi-select variant is not provided.
+- The two steps are only added when the form already has a
+  `field_of_science` field, and only while
+  `DFG_FACHSYSTEMATIK_CASCADE` is enabled.
 - If you wire the field into forms yourself and don't want the plugin to
   touch ColdFront's project forms at all, set
   `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM=False` (see
@@ -156,7 +197,8 @@ descriptions in the admin are reverted on the next import.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM` | `True` | Automatically integrate with ColdFront: replace the field of science selection in the project create/update forms with the grouped DFG selector, add it to the project admin change form, and swap in the DFG-aware `FieldOfScience` admin. Set to `False` if you want to wire things up yourself (use `coldfront_plugin_dfg_fachsystematik.forms.DfgFieldOfScienceChoiceField` and `admin.DfgFieldOfScienceAdmin`) or use the plugin purely as a data importer. |
+| `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM` | `True` | Automatically integrate with ColdFront: replace the field of science selection in the project create/update forms with the DFG selector, add it to the project admin change form, and swap in the DFG-aware `FieldOfScience` admin. Set to `False` if you want to wire things up yourself (use `coldfront_plugin_dfg_fachsystematik.forms.DfgCascadeFormMixin` and `admin.DfgFieldOfScienceAdmin`) or use the plugin purely as a data importer. |
+| `DFG_FACHSYSTEMATIK_CASCADE` | `True` | Offer the three-step selection (discipline → subject area → subject) in front of the subject dropdown. Set to `False` to keep a single flat, searchable select2 dropdown over the 214 subjects; the saved value is the same either way. Requires `DFG_FACHSYSTEMATIK_PATCH_PROJECT_FORM`. |
 
 ## Notes on the built-in field of science data
 
@@ -203,7 +245,8 @@ reverted — see below). NSF rows remain editable as before, and the row behind
 kept in place and selectable by the importer.
 
 On the project change page, the field of science is shown with the same
-grouped DFG selector as the front-end forms — without this, ColdFront 1.1.x
+grouped DFG subject selector as the front-end forms, but **without the two
+filter steps** — staff pick a subject directly. Without this, ColdFront 1.1.x
 omits `field_of_science` from its hardcoded admin change-form fields, so a
 subject could not be seen or corrected in the admin. (Without select2 being
 initialized on admin pages, the dropdown degrades to a plain, still-grouped
@@ -216,14 +259,22 @@ its forms select *all* `FieldOfScience` rows. At application startup
 (`AppConfig.ready()`), the plugin therefore:
 
 1. replaces `ProjectCreateView.form_class` with
-   `ProjectCreationFormWithDfgFieldOfScience`, whose `field_of_science`
-   field is the grouped DFG selector,
-2. wraps `ProjectUpdateView.get_form` to apply the same selector to the
-   generated update form (only if it contains a `field_of_science` field,
-   so a customized `PROJECT_UPDATE_FIELDS` is respected), and
+   `ProjectCreationFormWithDfgFieldOfScience`, which swaps `field_of_science`
+   for the DFG selector and inserts the two filter steps in front of it,
+2. wraps `ProjectUpdateView.get_form` to apply the same transformation to the
+   generated update form (a no-op if it has no `field_of_science` field, so a
+   customized `PROJECT_UPDATE_FIELDS` is respected), and
 3. extends `ProjectAdmin` so the project admin change form shows
    `field_of_science` (omitted by ColdFront 1.1.x's `fields_change` tuple)
-   with the same selector, via the `formfield_for_foreignkey` hook.
+   with the same grouped selector, via the `formfield_for_foreignkey` hook.
+   The admin deliberately gets no steps: staff pick a subject directly.
+
+The three-step wiring is a mixin plus one function in `forms.py`
+(`DfgCascadeFormMixin`, `apply_dfg_field_of_science`), the subject widget's
+template (`templates/dfg_fachsystematik/widgets/dfg_subject_select.html`,
+which also embeds the hierarchy JSON) and one static file
+(`static/dfg_fachsystematik/dfg_cascade.js`). Run `collectstatic` when
+deploying, as with any app static file.
 
 The selection is saved by ColdFront's own ModelForm machinery on the
 project's native `field_of_science` foreign key — there is no extra save
