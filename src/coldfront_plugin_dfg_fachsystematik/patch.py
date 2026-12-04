@@ -6,7 +6,8 @@ modifying the field of science selection, and the core forms select *all*
 application startup:
 
 - ``ProjectCreateView.form_class`` is replaced with a subclass whose
-  ``field_of_science`` field is the grouped DFG selector,
+  ``field_of_science`` field is the DFG selector (with the two filter steps
+  in front of it unless ``DFG_FACHSYSTEMATIK_CASCADE`` is off),
 - ``ProjectUpdateView.get_form`` is wrapped to apply the same selector to the
   generated update form (only if it actually contains a
   ``field_of_science`` field, i.e. ``PROJECT_UPDATE_FIELDS`` is respected),
@@ -45,6 +46,7 @@ def apply_patches():
     from .forms import (
         DfgFieldOfScienceChoiceField,
         ProjectCreationFormWithDfgFieldOfScience,
+        apply_dfg_field_of_science,
     )
 
     create_view = project_views.ProjectCreateView
@@ -59,11 +61,11 @@ def apply_patches():
 
         def get_form(self, form_class=None):
             form = original_get_form(self, form_class)
-            if "field_of_science" in form.fields:
-                # Replacing the field keeps the instance value: ModelForm
-                # populates form.initial from the instance, and the field
-                # validates against the same queryset.
-                form.fields["field_of_science"] = DfgFieldOfScienceChoiceField()
+            # Replacing the field keeps the instance value: ModelForm
+            # populates form.initial from the instance, and the field
+            # validates against the same queryset. A form without
+            # field_of_science is left alone.
+            apply_dfg_field_of_science(form)
             return form
 
         update_view.get_form = get_form

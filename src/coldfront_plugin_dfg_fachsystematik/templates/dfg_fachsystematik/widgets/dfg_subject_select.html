@@ -1,0 +1,12 @@
+{% load static %}
+{% comment %}
+  The subject <select> (grouped by review board) plus everything
+  ``dfg_cascade.js`` needs: the DFG hierarchy as JSON, and the script itself.
+
+  Order matters: the script is deferred, so it runs after the whole document,
+  including the two filter steps rendered after this widget by crispy.
+  ``json_script`` escapes ``</script>`` sequences inside the data.
+{% endcomment %}
+{% include "django/forms/widgets/select.html" %}
+{{ dfg_tree|json_script:dfg_tree_id }}
+<script src="{% static 'dfg_fachsystematik/dfg_cascade.js' %}" defer></script>
