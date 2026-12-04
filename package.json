@@ -5,7 +5,7 @@
   "description": "Browser-side regression tests for the cascade script (not published).",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/js/"
+    "test": "node --test tests/js/*.test.js"
   },
   "devDependencies": {
     "jquery": "^3.7.1",
