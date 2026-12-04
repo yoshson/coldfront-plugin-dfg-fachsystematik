@@ -61,9 +61,10 @@ lower box also answers for the ones above it:
 | subject area *21 Biology*   | back-filled to *2* | the areas of *2*        | the subjects of *21*                         |
 | subject *213-01 Zoology*    | back-filled to *2* | back-filled to *21*     | the subjects of *21*                         |
 
-Clearing a box widens the boxes below it again, and the discipline box is
-never narrowed, so it is always the way into another part of the tree. Two
-boxes can therefore never contradict each other, and a project can be
+Clearing a box widens the boxes below it again — clearing the discipline
+also clears the area and the subject, so the three boxes can never
+contradict each other — and the discipline box is never narrowed, so it is
+always the way into another part of the tree. A project can also be
 classified by jumping straight to the subject.
 
 The third box is the actual field of science: **searchable and grouped by

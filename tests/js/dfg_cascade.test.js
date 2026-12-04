@@ -118,6 +118,23 @@ describe("dfg cascade script", () => {
     assert.deepEqual(values(page.subject), ["", "101", "102", "111"]);
   });
 
+  test("clearing the discipline clears the area and subject below it", async () => {
+    const page = await renderCascade();
+    pick(page, page.discipline, "1");
+    pick(page, page.area, "11");
+    pick(page, page.subject, "101");
+
+    pick(page, page.discipline, "");
+
+    // The boxes below a cleared discipline start over. Without this the area
+    // kept its selection while the discipline box above it showed nothing —
+    // a state the hierarchy cannot back-fill out of.
+    assert.equal(page.area.value, "");
+    assert.equal(page.subject.value, "");
+    assert.deepEqual(values(page.area), ["", "11", "12", "21"]);
+    assert.deepEqual(values(page.subject), ["", "101", "102", "111", "201"]);
+  });
+
   test("a native change event narrows as well", async () => {
     const page = await renderCascade();
 

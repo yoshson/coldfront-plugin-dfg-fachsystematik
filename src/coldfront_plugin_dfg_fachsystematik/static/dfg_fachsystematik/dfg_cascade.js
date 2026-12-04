@@ -9,7 +9,9 @@
  * - the chosen discipline limits the areas and the subjects,
  * - the chosen area limits the subjects,
  * - a choice further down back-fills the boxes above it, because the hierarchy
- *   is a tree: a subject implies its area, an area implies its discipline.
+ *   is a tree: a subject implies its area, an area implies its discipline,
+ * - clearing the discipline ends the filtering: the boxes below it start
+ *   over, so no combination of the three can contradict itself.
  *
  * The discipline box is the way out of a narrowing: nothing narrows it, so a
  * different discipline can always be picked there and the areas of another
@@ -284,6 +286,14 @@
     // property but never addEventListener listeners. A native listener would
     // therefore never fire once select2 sits on top of the select.
     $(discipline).on("change", function () {
+      // Clearing the coarsest box ends the filtering: the boxes below it
+      // start over, so no combination of the three can contradict itself.
+      // (Changing it has the same effect through the rebuilds, which drop
+      // whatever the new discipline does not offer.)
+      if (!discipline.value) {
+        area.value = "";
+        subject.value = "";
+      }
       refresh(discipline);
     });
 
